@@ -1,109 +1,80 @@
 package com.trustgraph.trustgraph;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.io.IOException;
-import java.security.NoSuchAlgorithmException;
 import java.util.List;
 
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.bind.annotation.DeleteMapping;
 
 @RestController
+@RequestMapping("/api/documents")
 @CrossOrigin(origins = {"http://localhost:5173", "http://localhost:5174"})
 public class DocumentController {
+    private final DocumentService service;
+    private final FileStorageService storage;
 
-    private final DocumentService documentService;
-    private final FileStorageService fileStorageService;
-
-    public DocumentController(DocumentService documentService,
-                              FileStorageService fileStorageService) {
-        this.documentService = documentService;
-        this.fileStorageService = fileStorageService;
+    public DocumentController(DocumentService service, FileStorageService storage) {
+        this.service = service;
+        this.storage = storage;
     }
 
-    @GetMapping("/api/documents")
-    public List<Document> getAllDocuments() {
-        return documentService.getAllDocuments();
-    }
-    @GetMapping("/api/documents/{id}")
-    public Document getDocument(@PathVariable Long id) {
-    return documentService.getDocument(id);
-    }
+    @GetMapping
+    public List<DocumentResponse> list() { return service.list(); }
 
-    @PostMapping("/api/documents")
-    public Document createDocument(@RequestBody Document document) {
-        return documentService.createDocument(document);
+    @GetMapping("/{id}")
+    public DocumentResponse get(@PathVariable Long id) { return DocumentResponse.from(service.get(id)); }
+
+    @PostMapping("/upload")
+    public ResponseEntity<DocumentResponse> upload(@RequestParam("file") MultipartFile file) throws IOException {
+        return ResponseEntity.status(201).body(service.upload(file));
     }
 
-    @PostMapping("/api/documents/upload")
-    public Document uploadDocument(@RequestParam("file") MultipartFile file) throws IOException, NoSuchAlgorithmException{ 
+    @PostMapping("/{id}/verify")
+    public VerificationResponse verify(@PathVariable Long id) throws IOException { return service.verify(id); }
 
-        String path = fileStorageService.saveFile(file);
-        String hash = fileStorageService.calculateHash(file);
+    @GetMapping("/{id}/history")
+    public List<VerificationHistoryResponse> history(@PathVariable Long id) { return service.history(id); }
 
-        Document document = new Document();
+    @GetMapping("/{id}/preview")
+    public ResponseEntity<Resource> preview(@PathVariable Long id) throws IOException { return fileResponse(id, false); }
 
-        document.setFilename(file.getOriginalFilename());
-        document.setFileType(file.getContentType());
-        document.setFileSize(file.getSize());
-        document.setFilePath(path);
-        document.setSha256Hash(hash);
-        document.setStatus("UPLOADED");
+    @GetMapping("/{id}/download")
+    public ResponseEntity<Resource> download(@PathVariable Long id) throws IOException { return fileResponse(id, true); }
 
-        return documentService.createDocument(document);
-    }
-    @GetMapping("/api/documents/{id}/verify")
-public String verifyDocument(@PathVariable Long id) throws IOException, NoSuchAlgorithmException {
-
-    Document document = documentService.getDocument(id);
-
-    if (document == null) {
-        return "Document not found";
-    }
-
-    String currentHash = fileStorageService.calculateStoredFileHash(document.getFilePath());
-
-   if (currentHash.equals(document.getSha256Hash())) {
-    document.setStatus("VERIFIED");
-    documentService.createDocument(document);
-
-    return "Status: VERIFIED\n"
-            + "Original Hash: " + document.getSha256Hash() + "\n"
-            + "Current Hash: " + currentHash;
-}
-
-document.setStatus("MODIFIED");
-documentService.createDocument(document);
-
-return "Status: MODIFIED\n"
-        + "Original Hash: " + document.getSha256Hash() + "\n"
-        + "Current Hash: " + currentHash;
-}
-@DeleteMapping("/api/documents/{id}")
-public String deleteDocument(@PathVariable Long id) throws IOException {
-
-    Document document = documentService.getDocument(id);
-
-    if (document == null) {
-        return "Document not found";
+    private ResponseEntity<Resource> fileResponse(Long id, boolean attachment) throws IOException {
+        Document document = service.get(id);
+        Path path = storage.resolveStoredPath(document.getFilePath());
+        if (!Files.isRegularFile(path)) return ResponseEntity.notFound().build();
+        MediaType mediaType;
+        try { mediaType = MediaType.parseMediaType(document.getFileType()); }
+        catch (Exception ignored) { mediaType = MediaType.APPLICATION_OCTET_STREAM; }
+        String disposition = attachment ? "attachment" : "inline";
+        return ResponseEntity.ok()
+            .contentType(mediaType)
+            .contentLength(Files.size(path))
+            .header(HttpHeaders.CONTENT_DISPOSITION,
+                ContentDisposition.builder(disposition).filename(document.getFilename()).build().toString())
+            .body(new FileSystemResource(path));
     }
 
-    Path path = Paths.get(document.getFilePath());
-
-    Files.deleteIfExists(path);
-
-    documentService.deleteDocument(id);
-
-    return "Document deleted successfully";
-}
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable Long id) throws IOException {
+        service.delete(id);
+        return ResponseEntity.noContent().build();
+    }
 }

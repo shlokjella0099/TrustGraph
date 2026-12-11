@@ -304,3 +304,46 @@ nav a:hover {
   background: #241414;
   color: #f87171;
 }
+
+
+.logo-dot { color: #8b9cff; }
+.connection-pill { color: #9da3ae; font-size: 12px; display: flex; align-items: center; gap: 8px; }
+.connection-pill i, .live-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #4ade80; }
+.trust-card-foot { border-top: 1px solid #292e38; margin-top: 24px; padding-top: 16px; display: flex; justify-content: space-between; align-items: center; color: #858c99; font-size: 11px; }
+.upload-hint { color: #777f8e; font-size: 11px; margin-top: 10px; }
+.upload-error, .notice-banner { max-width: 720px; margin-top: 16px; padding: 13px 16px; border-radius: 9px; font-size: 13px; }
+.upload-error { color: #ffaaaa; border: 1px solid #6b3030; background: #241414; }
+.page-error { max-width: none; }
+.notice-banner { color: #9be8b4; border: 1px solid #245c3a; background: #102218; }
+.section-header > div .tag { margin-bottom: 6px; }
+.section-header h2 { margin-top: 0; }
+.document-item { gap: 14px; }
+.document-selected { border-color: #7889ed; }
+.document-main { display: flex; align-items: center; gap: 14px; }
+.file-icon { width: 42px; height: 48px; flex: 0 0 42px; display: grid; place-items: center; border: 1px solid #343b49; border-radius: 8px; color: #b9c3ff; background: #191e2a; font-size: 9px; font-weight: 700; }
+.document-title { min-width: 0; display: flex; flex: 1; flex-direction: column; gap: 5px; }
+.document-title strong { overflow-wrap: anywhere; }
+.document-title span, .muted-copy { color: #858c99; font-size: 12px; }
+.status-chip { padding: 6px 9px; border-radius: 20px; font-size: 10px !important; letter-spacing: .4px; font-weight: 700; }
+.status-verified { color: #4ade80 !important; background: #102218; }
+.status-modified, .status-missing { color: #f87171 !important; background: #241414; }
+.status-uploaded { color: #c6cbd5 !important; background: #242832; }
+.hash-line { display: flex; flex-direction: column; gap: 5px; padding: 10px 12px; border-radius: 8px; background: #0c0f15; }
+.hash-line span, .detail-grid span { color: #777f8e; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; }
+.hash-line code, .detail-grid code { color: #b5bdcf; font-size: 11px; overflow-wrap: anywhere; }
+.document-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.document-actions button, .secondary-button, .danger-button { margin: 0; width: auto; padding: 9px 13px; border: 1px solid #343b49; border-radius: 7px; background: #e9ecf5; color: #10131a; font-size: 11px; font-weight: 700; cursor: pointer; }
+.document-actions .secondary-button, .secondary-button { background: #171b24; color: #c7ccd6; }
+.document-actions .danger-button, .danger-button { background: #241414; color: #fca5a5; border-color: #6b3030; }
+button:disabled { opacity: .55; cursor: not-allowed; }
+.details-panel { margin-top: 44px; padding: 26px; border: 1px solid #292e38; border-radius: 14px; background: #11141b; }
+.details-filename { font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+.detail-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 16px; margin: 22px 0; }
+.detail-grid > div { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 8px; background: #0c0f15; min-width: 0; }
+.detail-grid strong { font-size: 12px; }
+.details-panel h3 { font-size: 14px; margin-top: 26px; }
+.history-list { display: flex; flex-direction: column; gap: 9px; }
+.history-item { display: grid; grid-template-columns: 110px 190px 1fr; gap: 12px; align-items: start; padding: 12px; border: 1px solid #292e38; border-radius: 8px; font-size: 11px; }
+.history-item span, .history-item small { color: #858c99; }
+.footer-note { margin-top: 40px; padding-top: 18px; border-top: 1px solid #242832; color: #727a88; font-size: 11px; line-height: 1.6; }
+@media (max-width: 800px) { .connection-pill { display: none; } .document-main { align-items: flex-start; flex-wrap: wrap; } .status-chip { margin-left: 56px; } .detail-grid { grid-template-columns: 1fr; } .history-item { grid-template-columns: 1fr; } }
