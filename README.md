@@ -27,3 +27,6 @@ The backend defaults to `jdbc:postgresql://localhost:5432/trustgraph`, username 
 
 ## Important interpretation
 A matching SHA-256 fingerprint means the current bytes match the bytes recorded at upload. It does not prove that the original document was genuine or issued by a trusted authority. OCR, metadata, visual-forensics, authentication, and AI analysis are separate future modules and are not claimed as implemented in this delivery.
+
+## Delivery 2 — Document intelligence
+See [docs/DELIVERY-2.md](docs/DELIVERY-2.md) for Python OCR service setup, metadata/text extraction, and text comparison. Start the AI service on port 8001 before using Analyze document or Compare selected documents.

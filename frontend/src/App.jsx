@@ -18,6 +18,7 @@ function errorMessage(error, fallback) {
 
 function App() {
   const fileInput = useRef(null)
+  const reportRef = useRef(null)
   const [documents, setDocuments] = useState([])
   const [uploading, setUploading] = useState(false)
   const [verifyingId, setVerifyingId] = useState(null)
@@ -29,6 +30,15 @@ function App() {
   const [verification, setVerification] = useState(null)
   const [history, setHistory] = useState([])
   const [loading, setLoading] = useState(true)
+  const [analysis, setAnalysis] = useState(null)
+  const [analyzingId, setAnalyzingId] = useState(null)
+  const [compareIds, setCompareIds] = useState([])
+  const [comparison, setComparison] = useState(null)
+
+  useEffect(() => {
+    if (analysis) reportRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [analysis])
+  const [comparing, setComparing] = useState(false)
 
   const loadDocuments = useCallback(async () => {
     setPageError('')
@@ -94,6 +104,35 @@ function App() {
     } finally {
       setVerifyingId(null)
     }
+  }
+
+  const handleAnalyze = async (doc) => {
+    setAnalyzingId(doc.id)
+    setAnalysis(null)
+    setPageError('')
+    try {
+      const response = await api.post(`/api/intelligence/documents/${doc.id}/analyze`)
+      setAnalysis(response.data)
+      setSelectedDocument(doc)
+      setNotice(`Document intelligence completed for ${doc.filename}.`)
+    } catch (error) {
+      setPageError(errorMessage(error, 'Document analysis failed. Ensure the Python intelligence service is running.'))
+    } finally { setAnalyzingId(null) }
+  }
+
+  const toggleCompare = (id) => {
+    setCompareIds((current) => current.includes(id) ? current.filter((item) => item !== id) : current.length < 2 ? [...current, id] : [current[1], id])
+    setComparison(null)
+  }
+
+  const handleCompare = async () => {
+    if (compareIds.length !== 2) return
+    setComparing(true); setComparison(null); setPageError('')
+    try {
+      const response = await api.post('/api/intelligence/compare', null, { params: { firstDocumentId: compareIds[0], secondDocumentId: compareIds[1] } })
+      setComparison(response.data)
+    } catch (error) { setPageError(errorMessage(error, 'Document comparison failed.')) }
+    finally { setComparing(false) }
   }
 
   const handleSelect = async (doc) => {
@@ -192,6 +231,8 @@ function App() {
                   <div className="document-actions">
                     <button onClick={() => handleVerify(doc)} disabled={verifyingId === doc.id}>{verifyingId === doc.id ? 'Verifying…' : 'Verify integrity'}</button>
                     <button className="secondary-button" onClick={() => handleSelect(doc)}>Details / history</button>
+                    <button className="secondary-button" onClick={() => handleAnalyze(doc)} disabled={analyzingId === doc.id}>{analyzingId === doc.id ? 'Analyzing…' : 'Analyze document'}</button>
+                    <label className="compare-choice"><input type="checkbox" checked={compareIds.includes(doc.id)} onChange={() => toggleCompare(doc.id)} /> Compare</label>
                     <button className="secondary-button" onClick={() => openFile(doc)}>Preview</button>
                     <button className="secondary-button" onClick={() => openFile(doc, true)}>Download</button>
                     <button className="danger-button" onClick={() => handleDelete(doc)} disabled={deletingId === doc.id}>{deletingId === doc.id ? 'Deleting…' : 'Delete'}</button>
@@ -200,7 +241,92 @@ function App() {
               ))}
             </div>
           )}
+          <div className="compare-toolbar"><span>{compareIds.length}/2 documents selected for text comparison</span><button className="upload-button" onClick={handleCompare} disabled={compareIds.length !== 2 || comparing}>{comparing ? 'Comparing…' : 'Compare selected documents'}</button></div>
         </section>
+
+        {comparison && (
+          <section className="details-panel intelligence-panel">
+            <p className="tag">TEXT COMPARISON REPORT</p>
+            <h2>{comparison.firstFilename} vs {comparison.secondFilename}</h2>
+
+            {comparison.structuredComparison?.documentType === 'travel_document' && (
+              <div className="structured-comparison">
+                <p className="tag">STRUCTURED FIELD COMPARISON</p>
+                <h3>Travel document details</h3>
+                <p className="muted-copy">
+                  Extracted fields are compared individually to identify matching
+                  and differing information.
+                </p>
+
+                <div className="structured-table-wrapper">
+                  <table className="structured-table">
+                    <thead>
+                      <tr>
+                        <th>Field</th>
+                        <th>First document</th>
+                        <th>Second document</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {comparison.structuredComparison.fields?.map((field) => (
+                        <tr key={field.field}>
+                          <td>{field.label}</td>
+                          <td>{field.firstValue || 'Not found'}</td>
+                          <td>{field.secondValue || 'Not found'}</td>
+                          <td>
+                            <span className={`field-status status-${field.status?.toLowerCase()}`}>
+                              {field.status?.replace('_', ' ')}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <p className="muted-copy">
+                  Different values indicate extracted content differences, not proof
+                  of tampering. NOT FOUND means a field could not be reliably extracted.
+                </p>
+              </div>
+            )}
+
+            <div className="detail-grid">
+              <div>
+                <span>Text similarity</span>
+                <strong>{comparison.summary.similarityPercent}%</strong>
+              </div>
+              <div>
+                <span>Added words</span>
+                <strong>{comparison.summary.addedLines}</strong>
+              </div>
+              <div>
+                <span>Removed words</span>
+                <strong>{comparison.summary.removedLines}</strong>
+              </div>
+            </div>
+
+            <p className="muted-copy">
+              Similarity is based on normalized extracted text. A low similarity
+              indicates textual differences, not proof of document tampering.
+            </p>
+
+            <details className="comparison-details">
+              <summary>View detailed text differences</summary>
+              <pre className="diff-output">
+                {comparison.diff?.join('\n') || 'No textual differences detected.'}
+              </pre>
+            </details>
+
+            <h3>Comparison limitations</h3>
+            <ul>
+              {comparison.limitations?.map((item) => <li key={item}>{item}</li>)}
+            </ul>
+          </section>
+        )}
+
+        {analysis && <section ref={reportRef} className="details-panel intelligence-panel"><p className="tag">DOCUMENT INTELLIGENCE REPORT</p><h2>{analysis.filename}</h2><div className="detail-grid"><div><span>Extraction method</span><strong>{analysis.extraction?.method}</strong></div><div><span>Characters extracted</span><strong>{analysis.extraction?.characterCount}</strong></div><div><span>File size</span><strong>{formatSize(analysis.metadata?.sizeBytes)}</strong></div></div><h3>Metadata</h3><pre className="diff-output">{JSON.stringify(analysis.metadata, null, 2)}</pre><h3>Findings</h3>{analysis.findings?.length ? <ul>{analysis.findings.map((item, index) => <li key={`${item.code}-${index}`}><strong>{item.severity.toUpperCase()} · {item.code}</strong> — {item.message}</li>)}</ul> : <p>No extraction warnings were reported.</p>}<h3>Extracted text</h3><pre className="extracted-text">{analysis.extraction?.text || 'No text extracted.'}</pre><h3>Interpretation limits</h3><ul>{analysis.limitations?.map((item) => <li key={item}>{item}</li>)}</ul></section>}
 
         {selectedDocument && (
           <section className="details-panel" id="integrity">
