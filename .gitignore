@@ -31,3 +31,9 @@ uploads/
 # Secrets
 *.pem
 *.key
+# Local backup files
+*.before-*
+backups/
+
+# Local test artifacts
+ownership-test.txt

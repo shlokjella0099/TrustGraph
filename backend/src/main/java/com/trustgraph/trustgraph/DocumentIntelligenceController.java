@@ -1,3 +1,4 @@
+
 package com.trustgraph.trustgraph;
 
 import java.io.IOException;
@@ -12,8 +13,11 @@ import java.util.Base64;
 import java.util.Map;
 
 import tools.jackson.databind.ObjectMapper;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,14 +30,24 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/intelligence")
 @CrossOrigin(origins = {"http://localhost:5173", "http://localhost:5174"})
 public class DocumentIntelligenceController {
+
     private final DocumentService documents;
     private final FileStorageService storage;
     private final ObjectMapper mapper;
-    private final HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(5)).build();
+
+    private final HttpClient client = HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(Duration.ofSeconds(5))
+            .build();
+
     private final String serviceUrl;
 
-    public DocumentIntelligenceController(DocumentService documents, FileStorageService storage,
-            ObjectMapper mapper, @Value("${trustgraph.ai-service.url:http://localhost:8001}") String serviceUrl) {
+    public DocumentIntelligenceController(
+            DocumentService documents,
+            FileStorageService storage,
+            ObjectMapper mapper,
+            @Value("${trustgraph.ai-service.url:http://localhost:8001}") String serviceUrl) {
+
         this.documents = documents;
         this.storage = storage;
         this.mapper = mapper;
@@ -41,50 +55,126 @@ public class DocumentIntelligenceController {
     }
 
     @PostMapping("/documents/{id}/analyze")
-    public Map<String, Object> analyze(@PathVariable Long id) throws IOException {
-        Document document = documents.get(id);
+    public Map<String, Object> analyze(
+            @PathVariable Long id,
+            @AuthenticationPrincipal Jwt jwt) throws IOException {
+
+        Document document = documents.get(id, currentUserId(jwt));
+
         Path path = storage.resolveStoredPath(document.getFilePath());
-        if (!Files.isRegularFile(path)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Stored document file is missing.");
-        return callAi("/analyze", Map.of("filename", document.getFilename(), "content_type", document.getFileType(),
-            "content_base64", Base64.getEncoder().encodeToString(Files.readAllBytes(path))));
+
+        if (!Files.isRegularFile(path)) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "Stored document file is missing.");
+        }
+
+        return callAi("/analyze", Map.of(
+                "filename", document.getFilename(),
+                "content_type", document.getFileType(),
+                "content_base64", Base64.getEncoder()
+                        .encodeToString(Files.readAllBytes(path))));
     }
 
     @PostMapping("/compare")
-    public Map<String, Object> compare(@RequestParam Long firstDocumentId, @RequestParam Long secondDocumentId) throws IOException {
-        if (firstDocumentId.equals(secondDocumentId)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose two different documents to compare.");
-        Document first = documents.get(firstDocumentId);
-        Document second = documents.get(secondDocumentId);
-        return callAi("/compare", Map.of("first", payload(first), "second", payload(second)));
+    public Map<String, Object> compare(
+            @RequestParam Long firstDocumentId,
+            @RequestParam Long secondDocumentId,
+            @AuthenticationPrincipal Jwt jwt) throws IOException {
+
+        if (firstDocumentId.equals(secondDocumentId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Choose two different documents to compare.");
+        }
+
+        Long ownerId = currentUserId(jwt);
+
+        Document first = documents.get(firstDocumentId, ownerId);
+        Document second = documents.get(secondDocumentId, ownerId);
+
+        return callAi("/compare", Map.of(
+                "first", payload(first),
+                "second", payload(second)));
     }
 
     private Map<String, Object> payload(Document document) throws IOException {
+
         Path path = storage.resolveStoredPath(document.getFilePath());
-        if (!Files.isRegularFile(path)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "A selected document file is missing.");
-        return Map.of("filename", document.getFilename(), "content_type", document.getFileType(),
-            "content_base64", Base64.getEncoder().encodeToString(Files.readAllBytes(path)));
+
+        if (!Files.isRegularFile(path)) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "A selected document file is missing.");
+        }
+
+        return Map.of(
+                "filename", document.getFilename(),
+                "content_type", document.getFileType(),
+                "content_base64", Base64.getEncoder()
+                        .encodeToString(Files.readAllBytes(path)));
+    }
+
+    private Long currentUserId(Jwt jwt) {
+
+        if (jwt == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED, "Authentication required.");
+        }
+
+        Object userId = jwt.getClaims().get("userId");
+
+        if (userId instanceof Number number) {
+            return number.longValue();
+        }
+
+        throw new ResponseStatusException(
+                HttpStatus.UNAUTHORIZED, "Invalid authentication token.");
     }
 
     @SuppressWarnings("unchecked")
-    private Map<String, Object> callAi(String endpoint, Map<String, Object> body) {
+    private Map<String, Object> callAi(
+            String endpoint, Map<String, Object> body) {
+
         try {
             String json = mapper.writeValueAsString(body);
+
             System.out.println("AI REQUEST JSON LENGTH: " + json.length());
-            System.out.println("AI REQUEST JSON: " + json.replaceAll("\\\"content_base64\\\":\\\"[^\\\"]*\\\"", "\\\"content_base64\\\":\\\"[REDACTED]\\\""));
-            HttpRequest request = HttpRequest.newBuilder(URI.create(serviceUrl + endpoint))
-                .timeout(Duration.ofSeconds(90)).header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(json)).build();
-            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-            Map<String, Object> result = mapper.readValue(response.body(), Map.class);
+            System.out.println("AI REQUEST JSON: " +
+                    json.replaceAll(
+                            "\\\\\"content_base64\\\\\":\\\"[^\\\"]*\\\"",
+                            "\\\\\"content_base64\\\\\":\\\"[REDACTED]\\\""));
+
+            HttpRequest request = HttpRequest.newBuilder(
+                    URI.create(serviceUrl + endpoint))
+                    .timeout(Duration.ofSeconds(90))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(json))
+                    .build();
+
+            HttpResponse<String> response = client.send(
+                    request, HttpResponse.BodyHandlers.ofString());
+
+            Map<String, Object> result = mapper.readValue(
+                    response.body(), Map.class);
+
             if (response.statusCode() >= 400) {
-                String message = String.valueOf(result.getOrDefault("detail", "Document intelligence request failed."));
-                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, message);
+                String message = String.valueOf(
+                        result.getOrDefault(
+                                "detail",
+                                "Document intelligence request failed."));
+
+                throw new ResponseStatusException(
+                        HttpStatus.UNPROCESSABLE_ENTITY, message);
             }
+
             return result;
+
         } catch (ResponseStatusException ex) {
             throw ex;
+
         } catch (Exception ex) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                "TrustGraph Intelligence Service is unavailable. Start the Python AI service and retry.");
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "TrustGraph Intelligence Service is unavailable. Start the Python AI service and retry.");
         }
     }
 }

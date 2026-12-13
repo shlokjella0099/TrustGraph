@@ -1,3 +1,4 @@
+
 from __future__ import annotations
 
 import re
@@ -15,14 +16,18 @@ from docx import Document as DocxDocument
 from fastapi import FastAPI, HTTPException
 from PIL import Image, ExifTags
 from pydantic import BaseModel, Field
+from visual_forensics import analyze_visual_evidence
+
 
 app = FastAPI(title="TrustGraph Intelligence Service", version="1.0.0")
 MAX_BYTES = 25 * 1024 * 1024
+
 
 class FilePayload(BaseModel):
     filename: str = Field(min_length=1, max_length=255)
     content_type: str = "application/octet-stream"
     content_base64: str = Field(min_length=1)
+
 
 class ComparePayload(BaseModel):
     first: FilePayload
@@ -152,6 +157,7 @@ def extract_travel_fields(text: str) -> dict[str, Any]:
 
     return fields
 
+
 def compare_structured_fields(
     first: dict[str, Any],
     second: dict[str, Any],
@@ -202,15 +208,19 @@ def compare_structured_fields(
         ],
     }
 
+
 def decode_file(payload: FilePayload) -> bytes:
     try:
         data = base64.b64decode(payload.content_base64, validate=True)
     except Exception as exc:
         raise HTTPException(400, "Invalid base64 file payload.") from exc
+
     if not data:
         raise HTTPException(400, "The supplied file is empty.")
+
     if len(data) > MAX_BYTES:
         raise HTTPException(413, "File exceeds the 25 MB analysis limit.")
+
     return data
 
 
@@ -221,88 +231,217 @@ def image_metadata(image: Image.Image) -> dict[str, Any]:
         "height": image.height,
         "mode": image.mode,
     }
+
     try:
         exif = image.getexif()
+
         if exif:
             decoded = {}
+
             for key, value in exif.items():
                 name = ExifTags.TAGS.get(key, str(key))
+
                 if isinstance(value, bytes):
                     value = value.decode("utf-8", errors="replace")[:300]
+
                 decoded[name] = str(value)[:300]
+
             info["exif"] = decoded
+
     except Exception:
         info["exif"] = {}
+
     return info
 
 
 def analyze_bytes(payload: FilePayload) -> dict[str, Any]:
     data = decode_file(payload)
-    ext = payload.filename.rsplit('.', 1)[-1].lower() if '.' in payload.filename else ''
-    metadata: dict[str, Any] = {"filename": payload.filename, "sizeBytes": len(data), "contentType": payload.content_type}
+
+    ext = (
+        payload.filename.rsplit(".", 1)[-1].lower()
+        if "." in payload.filename
+        else ""
+    )
+
+    metadata: dict[str, Any] = {
+        "filename": payload.filename,
+        "sizeBytes": len(data),
+        "contentType": payload.content_type,
+    }
+
     findings: list[dict[str, str]] = []
     extracted = ""
     method = "none"
     pages = 0
+    visual_forensics = None
 
     try:
         if ext == "pdf" or data.startswith(b"%PDF-"):
             pdf = fitz.open(stream=data, filetype="pdf")
             pages = pdf.page_count
+
             metadata.update({
                 "format": "PDF",
                 "pageCount": pages,
-                "pdfMetadata": {k: str(v)[:500] for k, v in pdf.metadata.items() if v not in (None, "")},
+                "pdfMetadata": {
+                    k: str(v)[:500]
+                    for k, v in pdf.metadata.items()
+                    if v not in (None, "")
+                },
                 "encrypted": bool(pdf.is_encrypted),
             })
+
             chunks = [page.get_text("text") for page in pdf]
             extracted = "\n\n".join(chunks).strip()
+
             if len(extracted) >= 30:
                 method = "pdf_text_layer"
             else:
                 ocr_chunks = []
+
                 for page in pdf:
-                    pix = page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
-                    image = Image.open(io.BytesIO(pix.tobytes("png")))
-                    ocr_chunks.append(pytesseract.image_to_string(image, lang="eng"))
+                    pix = page.get_pixmap(
+                        matrix=fitz.Matrix(2, 2),
+                        alpha=False,
+                    )
+                    image = Image.open(
+                        io.BytesIO(pix.tobytes("png"))
+                    )
+                    ocr_chunks.append(
+                        pytesseract.image_to_string(image, lang="eng")
+                    )
+
                 extracted = "\n\n".join(ocr_chunks).strip()
-                method = "tesseract_ocr" if extracted else "no_text_detected"
-                findings.append({"severity": "info", "code": "PDF_TEXT_LAYER_ABSENT", "message": "Little or no selectable text was found; OCR was attempted on rendered pages."})
+                method = (
+                    "tesseract_ocr"
+                    if extracted
+                    else "no_text_detected"
+                )
+
+                findings.append({
+                    "severity": "info",
+                    "code": "PDF_TEXT_LAYER_ABSENT",
+                    "message": (
+                        "Little or no selectable text was found; "
+                        "OCR was attempted on rendered pages."
+                    ),
+                })
+
             pdf.close()
-        elif ext in {"png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp"} or payload.content_type.startswith("image/"):
+
+        elif (
+            ext in {"png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp"}
+            or payload.content_type.startswith("image/")
+        ):
             image = Image.open(io.BytesIO(data))
+
             metadata.update(image_metadata(image))
-            extracted = pytesseract.image_to_string(image, lang="eng").strip()
-            method = "tesseract_ocr" if extracted else "no_text_detected"
+
+            visual_forensics = analyze_visual_evidence(data)
+
+            extracted = pytesseract.image_to_string(
+                image,
+                lang="eng",
+            ).strip()
+
+            method = (
+                "tesseract_ocr"
+                if extracted
+                else "no_text_detected"
+            )
+
         elif ext == "docx":
             doc = DocxDocument(io.BytesIO(data))
-            extracted = "\n".join(p.text for p in doc.paragraphs if p.text).strip()
+
+            extracted = "\n".join(
+                p.text for p in doc.paragraphs if p.text
+            ).strip()
+
             method = "docx_text"
-            metadata.update({"format": "DOCX", "paragraphCount": len(doc.paragraphs), "tableCount": len(doc.tables)})
+
+            metadata.update({
+                "format": "DOCX",
+                "paragraphCount": len(doc.paragraphs),
+                "tableCount": len(doc.tables),
+            })
+
         elif ext == "txt":
-            extracted = data.decode("utf-8", errors="replace").strip()
+            extracted = data.decode(
+                "utf-8",
+                errors="replace",
+            ).strip()
+
             method = "plain_text"
             metadata["format"] = "TXT"
+
         elif ext == "doc":
-            findings.append({"severity": "warning", "code": "LEGACY_DOC_UNSUPPORTED", "message": "Legacy .doc extraction is not enabled. Convert the file to DOCX or PDF for text analysis."})
+            findings.append({
+                "severity": "warning",
+                "code": "LEGACY_DOC_UNSUPPORTED",
+                "message": (
+                    "Legacy .doc extraction is not enabled. "
+                    "Convert the file to DOCX or PDF for text analysis."
+                ),
+            })
+
             metadata["format"] = "DOC"
+
         else:
-            findings.append({"severity": "warning", "code": "FORMAT_NOT_SUPPORTED", "message": "This file type is not supported by the intelligence extractor."})
+            findings.append({
+                "severity": "warning",
+                "code": "FORMAT_NOT_SUPPORTED",
+                "message": (
+                    "This file type is not supported by "
+                    "the intelligence extractor."
+                ),
+            })
+
     except (fitz.FileDataError, OSError, ValueError) as exc:
-        raise HTTPException(422, f"Could not parse document: {str(exc)[:180]}") from exc
+        raise HTTPException(
+            422,
+            f"Could not parse document: {str(exc)[:180]}",
+        ) from exc
+
     except Exception as exc:
-        raise HTTPException(422, f"Document analysis failed: {str(exc)[:180]}") from exc
+        raise HTTPException(
+            422,
+            f"Document analysis failed: {str(exc)[:180]}",
+        ) from exc
 
     if not extracted:
-        findings.append({"severity": "warning", "code": "NO_TEXT_EXTRACTED", "message": "No readable text was extracted. This does not mean the document is blank or manipulated."})
-    if "created" in metadata.get("pdfMetadata", {}) or "creationDate" in metadata.get("pdfMetadata", {}):
-        findings.append({"severity": "info", "code": "CREATION_METADATA_PRESENT", "message": "The file contains creation metadata. Metadata can be edited and is not proof of origin."})
+        findings.append({
+            "severity": "warning",
+            "code": "NO_TEXT_EXTRACTED",
+            "message": (
+                "No readable text was extracted. "
+                "This does not mean the document is blank or manipulated."
+            ),
+        })
+
+    if (
+        "created" in metadata.get("pdfMetadata", {})
+        or "creationDate" in metadata.get("pdfMetadata", {})
+    ):
+        findings.append({
+            "severity": "info",
+            "code": "CREATION_METADATA_PRESENT",
+            "message": (
+                "The file contains creation metadata. "
+                "Metadata can be edited and is not proof of origin."
+            ),
+        })
 
     return {
         "filename": payload.filename,
         "analyzedAt": datetime.now(timezone.utc).isoformat(),
         "metadata": metadata,
-        "extraction": {"method": method, "pageCount": pages, "characterCount": len(extracted), "text": extracted[:100000]},
+        "extraction": {
+            "method": method,
+            "pageCount": pages,
+            "characterCount": len(extracted),
+            "text": extracted[:100000],
+        },
+        "visualForensics": visual_forensics,
         "findings": findings,
         "limitations": [
             "Metadata may be absent, modified, or rewritten by software and is not proof of authenticity.",
@@ -311,9 +450,16 @@ def analyze_bytes(payload: FilePayload) -> dict[str, Any]:
         ],
     }
 
+
 @app.get("/health")
 def health():
-    return {"status": "UP", "service": "trustgraph-intelligence", "ocrEngine": pytesseract.get_tesseract_version().__str__(), "languages": pytesseract.get_languages(config="")}
+    return {
+        "status": "UP",
+        "service": "trustgraph-intelligence",
+        "ocrEngine": pytesseract.get_tesseract_version().__str__(),
+        "languages": pytesseract.get_languages(config=""),
+    }
+
 
 @app.post("/analyze")
 def analyze(payload: FilePayload):
@@ -337,7 +483,7 @@ def compare(payload: ComparePayload):
     matcher = difflib.SequenceMatcher(
         a=first_words,
         b=second_words,
-        autojunk=False
+        autojunk=False,
     )
 
     added = removed = changed = 0
@@ -345,8 +491,10 @@ def compare(payload: ComparePayload):
     for tag, i1, i2, j1, j2 in matcher.get_opcodes():
         if tag == "insert":
             added += j2 - j1
+
         elif tag == "delete":
             removed += i2 - i1
+
         elif tag == "replace":
             removed += i2 - i1
             added += j2 - j1
@@ -358,7 +506,7 @@ def compare(payload: ComparePayload):
     raw_matcher = difflib.SequenceMatcher(
         a=raw_first,
         b=raw_second,
-        autojunk=False
+        autojunk=False,
     )
 
     diff = list(difflib.unified_diff(
@@ -366,7 +514,7 @@ def compare(payload: ComparePayload):
         raw_second,
         fromfile=payload.first.filename,
         tofile=payload.second.filename,
-        lineterm=""
+        lineterm="",
     ))
 
     return {
@@ -378,8 +526,11 @@ def compare(payload: ComparePayload):
             "removedLines": removed,
             "changedBlocks": changed,
             "similarityPercent": round(matcher.ratio() * 100, 2),
-            "rawLineSimilarityPercent": round(raw_matcher.ratio() * 100, 2),
-            "comparisonUnit": "normalized_words"
+            "rawLineSimilarityPercent": round(
+                raw_matcher.ratio() * 100,
+                2,
+            ),
+            "comparisonUnit": "normalized_words",
         },
         "structuredComparison": compare_structured_fields(
             extract_travel_fields(first_text),
@@ -391,6 +542,6 @@ def compare(payload: ComparePayload):
             "Raw line similarity is provided separately and may reflect formatting or extraction differences.",
             "Comparison uses extracted text only; layout, images, signatures, and visual changes are not compared.",
             "OCR errors can appear as text differences. Review the original documents before drawing conclusions.",
-            "Text similarity is not a determination of document authenticity or tampering."
-        ]
+            "Text similarity is not a determination of document authenticity or tampering.",
+        ],
     }
