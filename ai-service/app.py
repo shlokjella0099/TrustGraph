@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import re
@@ -17,7 +16,7 @@ from fastapi import FastAPI, HTTPException
 from PIL import Image, ExifTags
 from pydantic import BaseModel, Field
 from visual_forensics import analyze_visual_evidence
-
+from risk_assessment import assess_risk
 
 app = FastAPI(title="TrustGraph Intelligence Service", version="1.0.0")
 MAX_BYTES = 25 * 1024 * 1024
@@ -27,6 +26,7 @@ class FilePayload(BaseModel):
     filename: str = Field(min_length=1, max_length=255)
     content_type: str = "application/octet-stream"
     content_base64: str = Field(min_length=1)
+    verification_status: str | None = None
 
 
 class ComparePayload(BaseModel):
@@ -54,7 +54,7 @@ def extract_travel_fields(text: str) -> dict[str, Any]:
     pnr_match = re.search(r"\bPNR\b", text, re.IGNORECASE)
 
     if pnr_match:
-        pnr_context = text[pnr_match.end():pnr_match.end() + 160]
+        pnr_context = text[pnr_match.end() : pnr_match.end() + 160]
 
         for candidate_match in re.finditer(
             r"\b[A-Z0-9]{5,10}\b",
@@ -75,10 +75,7 @@ def extract_travel_fields(text: str) -> dict[str, Any]:
     )
 
     if flight_match:
-        fields["flightNumber"] = (
-            flight_match.group(1).upper()
-            + flight_match.group(2)
-        )
+        fields["flightNumber"] = flight_match.group(1).upper() + flight_match.group(2)
 
     # Prefer explicit airport-sector codes over generic city-name matches.
     airport_names = {
@@ -104,13 +101,8 @@ def extract_travel_fields(text: str) -> dict[str, Any]:
     )
 
     if sector_match:
-        origin, destination = (
-            value.upper() for value in sector_match.groups()
-        )
-        fields["route"] = (
-            airport_names[origin] + " → "
-            + airport_names[destination]
-        )
+        origin, destination = (value.upper() for value in sector_match.groups())
+        fields["route"] = airport_names[origin] + " → " + airport_names[destination]
 
     # Use text close to the flight number for route and date extraction.
     if flight_match:
@@ -127,9 +119,7 @@ def extract_travel_fields(text: str) -> dict[str, Any]:
 
             if city_route:
                 fields["route"] = (
-                    city_route.group(1).strip()
-                    + " → "
-                    + city_route.group(2).strip()
+                    city_route.group(1).strip() + " → " + city_route.group(2).strip()
                 )
 
         date_pattern = (
@@ -140,9 +130,7 @@ def extract_travel_fields(text: str) -> dict[str, Any]:
             r",?\s+\d{4}\b"
         )
 
-        date_matches = list(
-            re.finditer(date_pattern, flight_context, re.IGNORECASE)
-        )
+        date_matches = list(re.finditer(date_pattern, flight_context, re.IGNORECASE))
 
         if date_matches:
             nearest_date = min(
@@ -151,9 +139,7 @@ def extract_travel_fields(text: str) -> dict[str, Any]:
                     (window_start + match.start()) - flight_match.start()
                 ),
             )
-            fields["travelDate"] = re.sub(
-                r"\s+", " ", nearest_date.group(0).strip()
-            )
+            fields["travelDate"] = re.sub(r"\s+", " ", nearest_date.group(0).strip())
 
     return fields
 
@@ -180,18 +166,19 @@ def compare_structured_fields(
         else:
             status = (
                 "MATCH"
-                if normalize_text(str(first_value))
-                == normalize_text(str(second_value))
+                if normalize_text(str(first_value)) == normalize_text(str(second_value))
                 else "DIFFERENT"
             )
 
-        comparisons.append({
-            "field": key,
-            "label": label,
-            "firstValue": first_value,
-            "secondValue": second_value,
-            "status": status,
-        })
+        comparisons.append(
+            {
+                "field": key,
+                "label": label,
+                "firstValue": first_value,
+                "secondValue": second_value,
+                "status": status,
+            }
+        )
 
     recognized = any(
         first.get(key) or second.get(key)
@@ -257,11 +244,7 @@ def image_metadata(image: Image.Image) -> dict[str, Any]:
 def analyze_bytes(payload: FilePayload) -> dict[str, Any]:
     data = decode_file(payload)
 
-    ext = (
-        payload.filename.rsplit(".", 1)[-1].lower()
-        if "." in payload.filename
-        else ""
-    )
+    ext = payload.filename.rsplit(".", 1)[-1].lower() if "." in payload.filename else ""
 
     metadata: dict[str, Any] = {
         "filename": payload.filename,
@@ -270,26 +253,40 @@ def analyze_bytes(payload: FilePayload) -> dict[str, Any]:
     }
 
     findings: list[dict[str, str]] = []
+
+    if (payload.verification_status or "").upper() == "MODIFIED":
+        findings.append({
+            "severity": "warning",
+            "code": "CONTENT_HASH_MISMATCH",
+            "message": (
+                "Backend SHA-256 verification found that the current stored "
+                "file bytes differ from the fingerprint recorded at upload."
+            ),
+        })
+
     extracted = ""
     method = "none"
     pages = 0
     visual_forensics = None
+    formatting_data = None
 
     try:
         if ext == "pdf" or data.startswith(b"%PDF-"):
             pdf = fitz.open(stream=data, filetype="pdf")
             pages = pdf.page_count
 
-            metadata.update({
-                "format": "PDF",
-                "pageCount": pages,
-                "pdfMetadata": {
-                    k: str(v)[:500]
-                    for k, v in pdf.metadata.items()
-                    if v not in (None, "")
-                },
-                "encrypted": bool(pdf.is_encrypted),
-            })
+            metadata.update(
+                {
+                    "format": "PDF",
+                    "pageCount": pages,
+                    "pdfMetadata": {
+                        k: str(v)[:500]
+                        for k, v in pdf.metadata.items()
+                        if v not in (None, "")
+                    },
+                    "encrypted": bool(pdf.is_encrypted),
+                }
+            )
 
             chunks = [page.get_text("text") for page in pdf]
             extracted = "\n\n".join(chunks).strip()
@@ -304,35 +301,34 @@ def analyze_bytes(payload: FilePayload) -> dict[str, Any]:
                         matrix=fitz.Matrix(2, 2),
                         alpha=False,
                     )
-                    image = Image.open(
-                        io.BytesIO(pix.tobytes("png"))
-                    )
-                    ocr_chunks.append(
-                        pytesseract.image_to_string(image, lang="eng")
-                    )
+                    image = Image.open(io.BytesIO(pix.tobytes("png")))
+                    ocr_chunks.append(pytesseract.image_to_string(image, lang="eng"))
 
                 extracted = "\n\n".join(ocr_chunks).strip()
-                method = (
-                    "tesseract_ocr"
-                    if extracted
-                    else "no_text_detected"
-                )
+                method = "tesseract_ocr" if extracted else "no_text_detected"
 
-                findings.append({
-                    "severity": "info",
-                    "code": "PDF_TEXT_LAYER_ABSENT",
-                    "message": (
-                        "Little or no selectable text was found; "
-                        "OCR was attempted on rendered pages."
-                    ),
-                })
+                findings.append(
+                    {
+                        "severity": "info",
+                        "code": "PDF_TEXT_LAYER_ABSENT",
+                        "message": (
+                            "Little or no selectable text was found; "
+                            "OCR was attempted on rendered pages."
+                        ),
+                    }
+                )
 
             pdf.close()
 
-        elif (
-            ext in {"png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp"}
-            or payload.content_type.startswith("image/")
-        ):
+        elif ext in {
+            "png",
+            "jpg",
+            "jpeg",
+            "tif",
+            "tiff",
+            "bmp",
+            "webp",
+        } or payload.content_type.startswith("image/"):
             image = Image.open(io.BytesIO(data))
 
             metadata.update(image_metadata(image))
@@ -344,26 +340,49 @@ def analyze_bytes(payload: FilePayload) -> dict[str, Any]:
                 lang="eng",
             ).strip()
 
-            method = (
-                "tesseract_ocr"
-                if extracted
-                else "no_text_detected"
-            )
+            method = "tesseract_ocr" if extracted else "no_text_detected"
 
         elif ext == "docx":
             doc = DocxDocument(io.BytesIO(data))
 
-            extracted = "\n".join(
-                p.text for p in doc.paragraphs if p.text
-            ).strip()
+            extracted = "\n".join(p.text for p in doc.paragraphs if p.text).strip()
+
+            formatting_data = []
+
+            def collect_paragraph_formatting(paragraphs):
+                for paragraph_index, paragraph in enumerate(paragraphs):
+                    for run_index, run in enumerate(paragraph.runs):
+                        if run.text.strip():
+                            formatting_data.append(
+                                {
+                                    "paragraph": paragraph_index,
+                                    "run": run_index,
+                                    "text": run.text,
+                                    "bold": run.bold,
+                                    "italic": run.italic,
+                                    "underline": run.underline,
+                                    "fontSize": (
+                                        run.font.size.pt if run.font.size else None
+                                    ),
+                                    "fontFamily": run.font.name,
+                                }
+                            )
+
+            collect_paragraph_formatting(doc.paragraphs)
+
+            for table in doc.tables:
+                for row in table.rows:
+                    for cell in row.cells:
+                        collect_paragraph_formatting(cell.paragraphs)
 
             method = "docx_text"
-
-            metadata.update({
-                "format": "DOCX",
-                "paragraphCount": len(doc.paragraphs),
-                "tableCount": len(doc.tables),
-            })
+            metadata.update(
+                {
+                    "format": "DOCX",
+                    "paragraphCount": len(doc.paragraphs),
+                    "tableCount": len(doc.tables),
+                }
+            )
 
         elif ext == "txt":
             extracted = data.decode(
@@ -375,26 +394,30 @@ def analyze_bytes(payload: FilePayload) -> dict[str, Any]:
             metadata["format"] = "TXT"
 
         elif ext == "doc":
-            findings.append({
-                "severity": "warning",
-                "code": "LEGACY_DOC_UNSUPPORTED",
-                "message": (
-                    "Legacy .doc extraction is not enabled. "
-                    "Convert the file to DOCX or PDF for text analysis."
-                ),
-            })
+            findings.append(
+                {
+                    "severity": "warning",
+                    "code": "LEGACY_DOC_UNSUPPORTED",
+                    "message": (
+                        "Legacy .doc extraction is not enabled. "
+                        "Convert the file to DOCX or PDF for text analysis."
+                    ),
+                }
+            )
 
             metadata["format"] = "DOC"
 
         else:
-            findings.append({
-                "severity": "warning",
-                "code": "FORMAT_NOT_SUPPORTED",
-                "message": (
-                    "This file type is not supported by "
-                    "the intelligence extractor."
-                ),
-            })
+            findings.append(
+                {
+                    "severity": "warning",
+                    "code": "FORMAT_NOT_SUPPORTED",
+                    "message": (
+                        "This file type is not supported by "
+                        "the intelligence extractor."
+                    ),
+                }
+            )
 
     except (fitz.FileDataError, OSError, ValueError) as exc:
         raise HTTPException(
@@ -409,30 +432,34 @@ def analyze_bytes(payload: FilePayload) -> dict[str, Any]:
         ) from exc
 
     if not extracted:
-        findings.append({
-            "severity": "warning",
-            "code": "NO_TEXT_EXTRACTED",
-            "message": (
-                "No readable text was extracted. "
-                "This does not mean the document is blank or manipulated."
-            ),
-        })
+        findings.append(
+            {
+                "severity": "warning",
+                "code": "NO_TEXT_EXTRACTED",
+                "message": (
+                    "No readable text was extracted. "
+                    "This does not mean the document is blank or manipulated."
+                ),
+            }
+        )
 
-    if (
-        "created" in metadata.get("pdfMetadata", {})
-        or "creationDate" in metadata.get("pdfMetadata", {})
+    if "created" in metadata.get("pdfMetadata", {}) or "creationDate" in metadata.get(
+        "pdfMetadata", {}
     ):
-        findings.append({
-            "severity": "info",
-            "code": "CREATION_METADATA_PRESENT",
-            "message": (
-                "The file contains creation metadata. "
-                "Metadata can be edited and is not proof of origin."
-            ),
-        })
+        findings.append(
+            {
+                "severity": "info",
+                "code": "CREATION_METADATA_PRESENT",
+                "message": (
+                    "The file contains creation metadata. "
+                    "Metadata can be edited and is not proof of origin."
+                ),
+            }
+        )
 
     return {
         "filename": payload.filename,
+        "integrityVerification": payload.verification_status or "NOT_CHECKED",
         "analyzedAt": datetime.now(timezone.utc).isoformat(),
         "metadata": metadata,
         "extraction": {
@@ -440,8 +467,10 @@ def analyze_bytes(payload: FilePayload) -> dict[str, Any]:
             "pageCount": pages,
             "characterCount": len(extracted),
             "text": extracted[:100000],
+            "formatting": formatting_data,
         },
         "visualForensics": visual_forensics,
+        "riskAssessment": assess_risk(findings, visual_forensics),
         "findings": findings,
         "limitations": [
             "Metadata may be absent, modified, or rewritten by software and is not proof of authenticity.",
@@ -464,6 +493,93 @@ def health():
 @app.post("/analyze")
 def analyze(payload: FilePayload):
     return analyze_bytes(payload)
+
+
+def compare_docx_formatting(first_data, second_data):
+    if first_data is None or second_data is None:
+        return {
+            "supported": False,
+            "changes": [],
+            "message": "Formatting comparison requires two DOCX files.",
+        }
+
+    properties = [
+        "bold",
+        "italic",
+        "underline",
+        "fontSize",
+        "fontFamily",
+    ]
+
+    first_paragraphs = {}
+    second_paragraphs = {}
+
+    for run in first_data:
+        first_paragraphs.setdefault(run["paragraph"], []).append(run)
+
+    for run in second_data:
+        second_paragraphs.setdefault(run["paragraph"], []).append(run)
+
+    changes = []
+
+    for paragraph_index, first_runs in first_paragraphs.items():
+        second_runs = second_paragraphs.get(paragraph_index)
+
+        if not second_runs:
+            continue
+
+        first_text = "".join(run["text"] for run in first_runs)
+        second_text = "".join(run["text"] for run in second_runs)
+
+        if first_text != second_text:
+            continue
+
+        def expand_runs(runs):
+            characters = []
+
+            for run in runs:
+                for character in run["text"]:
+                    characters.append(
+                        {
+                            "text": character,
+                            **{prop: run.get(prop) for prop in properties},
+                        }
+                    )
+
+            return characters
+
+        first_chars = expand_runs(first_runs)
+        second_chars = expand_runs(second_runs)
+
+        for prop in properties:
+            start = None
+
+            for index in range(len(first_chars) + 1):
+                different = (
+                    index < len(first_chars)
+                    and first_chars[index][prop] != second_chars[index][prop]
+                )
+
+                if different and start is None:
+                    start = index
+
+                elif not different and start is not None:
+                    changes.append(
+                        {
+                            "paragraph": paragraph_index + 1,
+                            "text": first_text[start:index],
+                            "property": prop,
+                            "before": first_chars[start][prop],
+                            "after": second_chars[start][prop],
+                        }
+                    )
+                    start = None
+
+    return {
+        "supported": True,
+        "changes": changes,
+        "changeCount": len(changes),
+    }
 
 
 @app.post("/compare")
@@ -509,13 +625,15 @@ def compare(payload: ComparePayload):
         autojunk=False,
     )
 
-    diff = list(difflib.unified_diff(
-        raw_first,
-        raw_second,
-        fromfile=payload.first.filename,
-        tofile=payload.second.filename,
-        lineterm="",
-    ))
+    diff = list(
+        difflib.unified_diff(
+            raw_first,
+            raw_second,
+            fromfile=payload.first.filename,
+            tofile=payload.second.filename,
+            lineterm="",
+        )
+    )
 
     return {
         "firstFilename": payload.first.filename,
@@ -535,6 +653,10 @@ def compare(payload: ComparePayload):
         "structuredComparison": compare_structured_fields(
             extract_travel_fields(first_text),
             extract_travel_fields(second_text),
+        ),
+        "formattingComparison": compare_docx_formatting(
+            first["extraction"]["formatting"],
+            second["extraction"]["formatting"],
         ),
         "diff": diff[:500],
         "limitations": [

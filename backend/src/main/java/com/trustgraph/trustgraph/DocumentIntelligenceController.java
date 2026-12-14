@@ -72,7 +72,8 @@ public class DocumentIntelligenceController {
                 "filename", document.getFilename(),
                 "content_type", document.getFileType(),
                 "content_base64", Base64.getEncoder()
-                        .encodeToString(Files.readAllBytes(path))));
+                        .encodeToString(Files.readAllBytes(path)),
+                "verification_status", document.getStatus()));
     }
 
     @PostMapping("/compare")

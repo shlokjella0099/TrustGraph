@@ -12,15 +12,87 @@ from PIL import (
 )
 
 
+GRID_ROWS = 4
+GRID_COLUMNS = 4
+HEATMAP_MAX_SIZE = (1200, 1200)
+
+
+def _regional_bounds(
+    width: int,
+    height: int,
+    rows: int = GRID_ROWS,
+    columns: int = GRID_COLUMNS,
+):
+    """Yield non-empty image regions with one-based row and column numbers."""
+    for row in range(rows):
+        for column in range(columns):
+            left = column * width // columns
+            top = row * height // rows
+            right = (column + 1) * width // columns
+            bottom = (row + 1) * height // rows
+
+            if right > left and bottom > top:
+                yield row, column, (left, top, right, bottom)
+
+
+def _create_heatmap(
+    grayscale: Image.Image,
+    black: str,
+    white: str,
+    gamma: float = 1.0,
+    cutoff: float = 1,
+) -> str:
+    """Create a contrast-adjusted PNG heatmap and return it as a data URL."""
+    if gamma <= 0:
+        raise ValueError("Heatmap gamma must be greater than zero.")
+
+    normalized = ImageOps.autocontrast(grayscale, cutoff=cutoff)
+
+    if gamma != 1.0:
+        normalized = normalized.point(
+            lambda value: round(255 * ((value / 255) ** gamma))
+        )
+
+    heatmap = ImageOps.colorize(
+        normalized,
+        black=black,
+        white=white,
+    )
+
+    heatmap.thumbnail(HEATMAP_MAX_SIZE)
+
+    buffer = io.BytesIO()
+    heatmap.save(buffer, format="PNG", optimize=True)
+
+    encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+    return f"data:image/png;base64,{encoded}"
+
+
+def _regional_variation(values: list[float]) -> float:
+    if len(values) < 2:
+        return 0.0
+
+    return round(statistics.pstdev(values), 2)
+
+
 def analyze_error_level(image: Image.Image) -> dict[str, Any]:
     """
-    Perform exploratory Error Level Analysis on JPEG images.
-    ELA differences are not proof of image manipulation.
+    Perform exploratory JPEG Error Level Analysis.
+
+    ELA is not a reliable standalone manipulation detector.
+    It is intentionally unavailable for non-JPEG source images.
     """
     if image.format != "JPEG":
         return {
             "status": "NOT_AVAILABLE",
-            "reason": "Error Level Analysis currently supports JPEG images only.",
+            "reason": (
+                "Error Level Analysis is designed for JPEG images. "
+                "This image uses a different encoding format."
+            ),
+            "limitations": [
+                "ELA is not applied to non-JPEG images.",
+                "Converting another image format to JPEG does not make ELA reliable.",
+            ],
         }
 
     buffer = io.BytesIO()
@@ -50,177 +122,129 @@ def analyze_error_level(image: Image.Image) -> dict[str, Any]:
             2,
         )
 
-        max_difference = round(
-            max(difference_stats.extrema[channel][1] for channel in range(3)),
+        maximum_difference = round(
+            max(
+                difference_stats.extrema[channel][1]
+                for channel in range(3)
+            ),
             2,
         )
 
         grayscale = difference.convert("L")
-
-        grid_rows = 4
-        grid_columns = 4
-
         width, height = original.size
-        tile_width = max(1, width // grid_columns)
-        tile_height = max(1, height // grid_rows)
-
         regions = []
 
-        for row in range(grid_rows):
-            for column in range(grid_columns):
-                left = column * tile_width
-                top = row * tile_height
+        for row, column, bounds in _regional_bounds(width, height):
+            region = grayscale.crop(bounds)
+            region_stats = ImageStat.Stat(region)
 
-                right = (
-                    width
-                    if column == grid_columns - 1
-                    else min(width, left + tile_width)
-                )
-
-                bottom = (
-                    height if row == grid_rows - 1 else min(height, top + tile_height)
-                )
-
-                region = grayscale.crop((left, top, right, bottom))
-
-                region_stats = ImageStat.Stat(region)
-
-                regions.append(
-                    {
-                        "row": row + 1,
-                        "column": column + 1,
-                        "meanDifference": round(region_stats.mean[0], 2),
-                        "maximumDifference": region_stats.extrema[0][1],
-                    }
-                )
-
-        regional_values = [region["meanDifference"] for region in regions]
-
-        regional_variation = round(
-            statistics.pstdev(regional_values) if len(regional_values) > 1 else 0.0,
-            2,
-        )
-
-        # Generate a colour heatmap from amplified ELA differences.
-        difference_min, difference_max = grayscale.getextrema()
-
-        if difference_max > difference_min:
-            normalized = ImageOps.autocontrast(
-                grayscale,
-                cutoff=1,
+            regions.append(
+                {
+                    "row": row + 1,
+                    "column": column + 1,
+                    "meanDifference": round(region_stats.mean[0], 2),
+                    "maximumDifference": region_stats.extrema[0][1],
+                }
             )
-        else:
-            normalized = grayscale
 
-        heatmap = ImageOps.colorize(
-            normalized,
+        regional_values = [
+            region["meanDifference"]
+            for region in regions
+        ]
+
+        regional_variation = _regional_variation(regional_values)
+
+        heatmap_data_url = _create_heatmap(
+            grayscale,
             black="#101827",
             white="#ff3b30",
-            blackpoint=0,
-            whitepoint=255,
         )
-
-        # Limit image dimensions to keep API responses manageable.
-        heatmap.thumbnail((1200, 1200))
-
-        heatmap_buffer = io.BytesIO()
-
-        heatmap.save(
-            heatmap_buffer,
-            format="PNG",
-            optimize=True,
-        )
-
-        heatmap_base64 = base64.b64encode(heatmap_buffer.getvalue()).decode("ascii")
-
-        heatmap_data_url = f"data:image/png;base64,{heatmap_base64}"
 
         return {
             "status": "ANALYZED",
             "method": "JPEG_RECOMPRESSION_DIFFERENCE",
             "recompressionQuality": 90,
             "meanDifference": mean_difference,
-            "maximumDifference": max_difference,
+            "maximumDifference": maximum_difference,
             "regionalVariation": regional_variation,
-            "gridRows": grid_rows,
-            "gridColumns": grid_columns,
+            "gridRows": GRID_ROWS,
+            "gridColumns": GRID_COLUMNS,
             "regions": regions,
             "heatmapDataUrl": heatmap_data_url,
             "limitations": [
                 "ELA differences do not prove image manipulation.",
                 "Repeated JPEG compression can create uneven error patterns.",
                 "Image content, texture, edges, and original quality affect ELA results.",
-                "Images converted from other formats may produce misleading ELA patterns.",
                 "ELA is most useful when the original image is believed to be a directly saved JPEG.",
-                "The heatmap is contrast-amplified for visualization and does not represent a calibrated probability of manipulation.",
+                "The heatmap is contrast-amplified and is not a calibrated probability of manipulation.",
             ],
         }
 
 
 def analyze_noise_consistency(image: Image.Image) -> dict[str, Any]:
     """
-    Measure regional high-frequency image residuals.
+    Measure regional high-frequency residuals.
 
+    This method can be applied to supported image formats.
     Results are exploratory measurements, not proof of manipulation.
     """
     grayscale = image.convert("L")
 
-    filtered = grayscale.filter(ImageFilter.MedianFilter(size=3))
+    filtered = grayscale.filter(
+        ImageFilter.MedianFilter(size=3)
+    )
 
     residual = ImageChops.difference(
         grayscale,
         filtered,
     )
 
-    grid_rows = 4
-    grid_columns = 4
-
     width, height = grayscale.size
-
-    tile_width = max(1, width // grid_columns)
-    tile_height = max(1, height // grid_rows)
-
     regions = []
 
-    for row in range(grid_rows):
-        for column in range(grid_columns):
-            left = column * tile_width
-            top = row * tile_height
+    for row, column, bounds in _regional_bounds(width, height):
+        region = residual.crop(bounds)
+        stats = ImageStat.Stat(region)
 
-            right = (
-                width if column == grid_columns - 1 else min(width, left + tile_width)
-            )
+        regions.append(
+            {
+                "row": row + 1,
+                "column": column + 1,
+                "meanResidual": round(stats.mean[0], 2),
+                "residualVariation": round(stats.stddev[0], 2),
+            }
+        )
 
-            bottom = height if row == grid_rows - 1 else min(height, top + tile_height)
+    values = [
+        region["meanResidual"]
+        for region in regions
+    ]
 
-            region = residual.crop((left, top, right, bottom))
+    overall_stats = ImageStat.Stat(residual)
 
-            stats = ImageStat.Stat(region)
-
-            regions.append(
-                {
-                    "row": row + 1,
-                    "column": column + 1,
-                    "meanResidual": round(stats.mean[0], 2),
-                    "residualVariation": round(stats.stddev[0], 2),
-                }
-            )
-
-    values = [region["meanResidual"] for region in regions]
+    heatmap_data_url = _create_heatmap(
+        residual,
+        black="#26364f",
+        white="#3b82f6",
+        gamma=0.55,
+        cutoff=0,
+    )
 
     return {
         "status": "ANALYZED",
         "method": "MEDIAN_FILTER_HIGH_FREQUENCY_RESIDUAL",
-        "gridRows": grid_rows,
-        "gridColumns": grid_columns,
-        "overallMeanResidual": round(ImageStat.Stat(residual).mean[0], 2),
-        "regionalVariation": round(statistics.pstdev(values), 2),
+        "gridRows": GRID_ROWS,
+        "gridColumns": GRID_COLUMNS,
+        "overallMeanResidual": round(overall_stats.mean[0], 2),
+        "regionalVariation": _regional_variation(values),
         "regions": regions,
+        "heatmapDataUrl": heatmap_data_url,
         "limitations": [
             "High-frequency residuals are not proof of image manipulation.",
-            "Text, edges, textures, scanning and camera noise affect measurements.",
+            "Text, edges, textures, scanning, and camera noise affect measurements.",
             "Different image-processing operations can change residual patterns.",
             "Regional differences require contextual interpretation.",
+            "The heatmap visualizes relative residual intensity, not manipulation probability.",
         ],
     }
 
@@ -230,67 +254,86 @@ def analyze_edge_texture_consistency(
 ) -> dict[str, Any]:
     """
     Measure regional edge intensity and texture variation.
+
+    This method can be applied to supported image formats.
     """
     grayscale = image.convert("L")
-    edge_image = grayscale.filter(ImageFilter.FIND_EDGES)
 
-    grid_rows = 4
-    grid_columns = 4
+    edge_image = grayscale.filter(
+        ImageFilter.FIND_EDGES
+    )
 
     width, height = grayscale.size
-
-    tile_width = max(1, width // grid_columns)
-    tile_height = max(1, height // grid_rows)
-
     regions = []
 
-    for row in range(grid_rows):
-        for column in range(grid_columns):
-            left = column * tile_width
-            top = row * tile_height
+    for row, column, bounds in _regional_bounds(width, height):
+        original_region = grayscale.crop(bounds)
+        edge_region = edge_image.crop(bounds)
 
-            right = (
-                width if column == grid_columns - 1 else min(width, left + tile_width)
-            )
+        texture_stats = ImageStat.Stat(original_region)
+        edge_stats = ImageStat.Stat(edge_region)
 
-            bottom = height if row == grid_rows - 1 else min(height, top + tile_height)
+        regions.append(
+            {
+                "row": row + 1,
+                "column": column + 1,
+                "textureVariation": round(
+                    texture_stats.stddev[0],
+                    2,
+                ),
+                "edgeIntensity": round(
+                    edge_stats.mean[0],
+                    2,
+                ),
+            }
+        )
 
-            original_region = grayscale.crop((left, top, right, bottom))
+    edge_values = [
+        region["edgeIntensity"]
+        for region in regions
+    ]
 
-            edge_region = edge_image.crop((left, top, right, bottom))
+    texture_values = [
+        region["textureVariation"]
+        for region in regions
+    ]
 
-            texture_stats = ImageStat.Stat(original_region)
-            edge_stats = ImageStat.Stat(edge_region)
+    overall_edge_stats = ImageStat.Stat(edge_image)
+    overall_texture_stats = ImageStat.Stat(grayscale)
 
-            regions.append(
-                {
-                    "row": row + 1,
-                    "column": column + 1,
-                    "textureVariation": round(texture_stats.stddev[0], 2),
-                    "edgeIntensity": round(edge_stats.mean[0], 2),
-                }
-            )
-
-    edge_values = [region["edgeIntensity"] for region in regions]
-
-    texture_values = [region["textureVariation"] for region in regions]
+    heatmap_data_url = _create_heatmap(
+        edge_image,
+        black="#26364f",
+        white="#a855f7",
+        gamma=0.7,
+        cutoff=0,
+    )
 
     return {
         "status": "ANALYZED",
         "method": "REGIONAL_EDGE_AND_TEXTURE_MEASUREMENT",
-        "gridRows": grid_rows,
-        "gridColumns": grid_columns,
-        "overallEdgeIntensity": round(ImageStat.Stat(edge_image).mean[0], 2),
-        "overallTextureVariation": round(ImageStat.Stat(grayscale).stddev[0], 2),
-        "edgeIntensityVariation": round(statistics.pstdev(edge_values), 2),
-        "textureVariationAcrossRegions": round(statistics.pstdev(texture_values), 2),
+        "gridRows": GRID_ROWS,
+        "gridColumns": GRID_COLUMNS,
+        "overallEdgeIntensity": round(
+            overall_edge_stats.mean[0],
+            2,
+        ),
+        "overallTextureVariation": round(
+            overall_texture_stats.stddev[0],
+            2,
+        ),
+        "edgeIntensityVariation": _regional_variation(edge_values),
+        "textureVariationAcrossRegions": _regional_variation(
+            texture_values
+        ),
         "regions": regions,
+        "heatmapDataUrl": heatmap_data_url,
         "limitations": [
-            "Edge intensity and texture variation are not proof of manipulation.",
+            "Edge intensity and texture variation are not proof of image manipulation.",
             "Text, objects, natural textures, and image resolution affect edge measurements.",
             "Lighting and compression can change texture measurements.",
             "Different image regions naturally contain different amounts of detail.",
-            "Regional differences require contextual interpretation.",
+            "The heatmap visualizes edge intensity, not manipulation probability.",
         ],
     }
 
@@ -305,7 +348,6 @@ def analyze_visual_evidence(
     They do not establish whether an image is authentic or manipulated.
     """
     with Image.open(io.BytesIO(image_bytes)) as original:
-
         image_format = original.format
         width, height = original.size
         original_mode = original.mode
@@ -325,57 +367,38 @@ def analyze_visual_evidence(
             "blue": round(overall_stats.mean[2], 2),
         }
 
-        edge_image = grayscale.filter(ImageFilter.FIND_EDGES)
+        edge_image = grayscale.filter(
+            ImageFilter.FIND_EDGES
+        )
+
         edge_stats = ImageStat.Stat(edge_image)
-
         edge_intensity = round(edge_stats.mean[0], 2)
-
-        grid_rows = 4
-        grid_columns = 4
 
         tile_results = []
 
-        tile_width = max(1, width // grid_columns)
-        tile_height = max(1, height // grid_rows)
+        for row, column, bounds in _regional_bounds(
+            width,
+            height,
+        ):
+            region = grayscale.crop(bounds)
+            region_stats = ImageStat.Stat(region)
 
-        for row in range(grid_rows):
-            for column in range(grid_columns):
+            tile_results.append(
+                {
+                    "row": row + 1,
+                    "column": column + 1,
+                    "brightness": round(region_stats.mean[0], 2),
+                    "contrast": round(region_stats.stddev[0], 2),
+                }
+            )
 
-                left = column * tile_width
-                top = row * tile_height
+        regional_contrasts = [
+            tile["contrast"]
+            for tile in tile_results
+        ]
 
-                right = (
-                    width
-                    if column == grid_columns - 1
-                    else min(width, left + tile_width)
-                )
-
-                bottom = (
-                    height if row == grid_rows - 1 else min(height, top + tile_height)
-                )
-
-                if right <= left or bottom <= top:
-                    continue
-
-                region = grayscale.crop((left, top, right, bottom))
-
-                region_stats = ImageStat.Stat(region)
-
-                tile_results.append(
-                    {
-                        "row": row + 1,
-                        "column": column + 1,
-                        "brightness": round(region_stats.mean[0], 2),
-                        "contrast": round(region_stats.stddev[0], 2),
-                    }
-                )
-
-        regional_contrasts = [tile["contrast"] for tile in tile_results]
-
-        regional_contrast_variation = (
-            round(statistics.pstdev(regional_contrasts), 2)
-            if len(regional_contrasts) > 1
-            else 0.0
+        regional_contrast_variation = _regional_variation(
+            regional_contrasts
         )
 
         compression = {
@@ -393,8 +416,9 @@ def analyze_visual_evidence(
 
             if quantization:
                 compression["jpegQuantizationTablesAvailable"] = True
-
-                compression["jpegQuantizationTableCount"] = len(quantization)
+                compression["jpegQuantizationTableCount"] = len(
+                    quantization
+                )
 
         findings = []
 
@@ -426,7 +450,6 @@ def analyze_visual_evidence(
                 }
             )
 
-        # Run all three forensic analysis methods for every image.
         ela = analyze_error_level(original)
         noise_analysis = analyze_noise_consistency(image)
         edge_texture_analysis = analyze_edge_texture_consistency(image)
@@ -445,8 +468,8 @@ def analyze_visual_evidence(
             },
             "compressionAnalysis": compression,
             "regionalAnalysis": {
-                "gridRows": grid_rows,
-                "gridColumns": grid_columns,
+                "gridRows": GRID_ROWS,
+                "gridColumns": GRID_COLUMNS,
                 "regions": tile_results,
                 "contrastVariation": regional_contrast_variation,
             },
@@ -460,5 +483,6 @@ def analyze_visual_evidence(
                 "Compression metadata may be removed or changed by image-processing software.",
                 "Reliable manipulation detection requires additional forensic techniques and contextual evidence.",
                 "Error Level Analysis is an exploratory indicator and cannot independently establish authenticity.",
+                "Noise and edge heatmaps show image measurements, not confirmed manipulated regions.",
             ],
         }
