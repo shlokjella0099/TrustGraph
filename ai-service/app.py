@@ -6,13 +6,14 @@ import base64
 import difflib
 import io
 import os
+import secrets
 from datetime import datetime, timezone
 from typing import Any
 
 import fitz
 import pytesseract
 from docx import Document as DocxDocument
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Header, Depends
 from PIL import Image, ExifTags
 from pydantic import BaseModel, Field
 from visual_forensics import analyze_visual_evidence
@@ -20,6 +21,22 @@ from risk_assessment import assess_risk
 from evidence_correlation import correlate_evidence
 
 app = FastAPI(title="TrustGraph Intelligence Service", version="1.0.0")
+
+
+def verify_service_key(
+    service_key: str | None = Header(default=None, alias="X-TrustGraph-Service-Key")
+):
+    expected = os.environ.get("TRUSTGRAPH_AI_SERVICE_SECRET")
+
+    if not expected:
+        raise HTTPException(
+            status_code=503, detail="AI service authentication is not configured."
+        )
+
+    if not service_key or not secrets.compare_digest(service_key, expected):
+        raise HTTPException(status_code=401, detail="Unauthorized.")
+
+
 MAX_BYTES = 25 * 1024 * 1024
 
 
@@ -425,15 +442,13 @@ def analyze_bytes(payload: FilePayload) -> dict[str, Any]:
     except (fitz.FileDataError, OSError, ValueError) as exc:
         raise HTTPException(
             422,
-            f"Could not parse document: {str(exc)[:180]}",
+            "The supplied document could not be processed.",
         ) from exc
-
     except Exception as exc:
         raise HTTPException(
             422,
-            f"Document analysis failed: {str(exc)[:180]}",
+            "Document analysis could not be completed.",
         ) from exc
-
     if not extracted:
         findings.append(
             {
@@ -495,7 +510,7 @@ def health():
 
 
 @app.post("/analyze")
-def analyze(payload: FilePayload):
+def analyze(payload: FilePayload, _: None = Depends(verify_service_key)):
     return analyze_bytes(payload)
 
 
@@ -587,7 +602,7 @@ def compare_docx_formatting(first_data, second_data):
 
 
 @app.post("/compare")
-def compare(payload: ComparePayload):
+def compare(payload: ComparePayload, _: None = Depends(verify_service_key)):
     first = analyze_bytes(payload.first)
     second = analyze_bytes(payload.second)
 

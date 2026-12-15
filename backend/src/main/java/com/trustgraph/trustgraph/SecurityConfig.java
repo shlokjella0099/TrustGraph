@@ -1,4 +1,3 @@
-
 package com.trustgraph.trustgraph;
 
 import java.util.Base64;
@@ -23,10 +22,12 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 
 @Configuration
+
 @EnableWebSecurity
 public class SecurityConfig {
 
@@ -35,7 +36,15 @@ public class SecurityConfig {
 
     @Bean
     public SecretKey jwtSecretKey() {
+
         byte[] keyBytes = Base64.getDecoder().decode(jwtSecret);
+
+        if (keyBytes.length < 32) {
+            throw new IllegalStateException(
+                    "JWT secret must decode to at least 32 bytes for HS256."
+            );
+        }
+
         return new SecretKeySpec(keyBytes, "HmacSHA256");
     }
 
@@ -46,9 +55,16 @@ public class SecurityConfig {
 
     @Bean
     public JwtDecoder jwtDecoder(SecretKey jwtSecretKey) {
-        return NimbusJwtDecoder.withSecretKey(jwtSecretKey)
+
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtSecretKey)
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
+
+        decoder.setJwtValidator(
+                JwtValidators.createDefaultWithIssuer("trustgraph")
+        );
+
+        return decoder;
     }
 
     @Bean
@@ -56,13 +72,13 @@ public class SecurityConfig {
 
         CorsConfiguration configuration = new CorsConfiguration();
 
-       configuration.setAllowedOrigins(
-    List.of(
-        "http://localhost:5173",
-        "http://localhost:5174",
-        "http://localhost:4173"
-    )
-);
+        configuration.setAllowedOrigins(
+                List.of(
+                        "http://localhost:5173",
+                        "http://localhost:5174",
+                        "http://localhost:4173"
+                )
+        );
 
         configuration.setAllowedMethods(
                 List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
@@ -73,8 +89,8 @@ public class SecurityConfig {
         configuration.setAllowCredentials(false);
         configuration.setMaxAge(3600L);
 
-        UrlBasedCorsConfigurationSource source =
-                new UrlBasedCorsConfigurationSource();
+        UrlBasedCorsConfigurationSource source
+                = new UrlBasedCorsConfigurationSource();
 
         source.registerCorsConfiguration("/**", configuration);
 

@@ -92,6 +92,7 @@ function App() {
     renderAsync(docxPreviewBlob, docxPreviewRef.current, undefined, {
       className: "docx-preview",
       inWrapper: true,
+      renderAltChunks: false,
     })
       .catch(() => {
         setPageError("Could not render this DOCX document.");
@@ -485,6 +486,10 @@ function App() {
     const isDocx = /\.docx$/i.test(doc.filename || "");
     const previewWindow =
       download || isDocx ? null : window.open("about:blank", "_blank");
+
+    if (previewWindow) {
+      previewWindow.opener = null;
+    }
 
     try {
       const response = await api.get(path, {

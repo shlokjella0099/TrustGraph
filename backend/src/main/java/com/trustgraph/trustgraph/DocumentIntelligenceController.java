@@ -41,18 +41,21 @@ public class DocumentIntelligenceController {
             .build();
 
     private final String serviceUrl;
+    private final String serviceSecret;
 
     public DocumentIntelligenceController(
             DocumentService documents,
             FileStorageService storage,
             ObjectMapper mapper,
             @Value("${trustgraph.ai-service.url:http://localhost:8001}") String serviceUrl,
+            @Value("${trustgraph.ai-service.secret}") String serviceSecret,
             InvestigationService investigations) {
 
         this.documents = documents;
         this.storage = storage;
         this.mapper = mapper;
         this.serviceUrl = serviceUrl;
+        this.serviceSecret = serviceSecret;
         this.investigations = investigations;
     }
 
@@ -153,16 +156,11 @@ public class DocumentIntelligenceController {
         try {
             String json = mapper.writeValueAsString(body);
 
-            System.out.println("AI REQUEST JSON LENGTH: " + json.length());
-            System.out.println("AI REQUEST JSON: "
-                    + json.replaceAll(
-                            "\\\\\"content_base64\\\\\":\\\"[^\\\"]*\\\"",
-                            "\\\\\"content_base64\\\\\":\\\"[REDACTED]\\\""));
-
             HttpRequest request = HttpRequest.newBuilder(
                     URI.create(serviceUrl + endpoint))
                     .timeout(Duration.ofSeconds(90))
                     .header("Content-Type", "application/json")
+                    .header("X-TrustGraph-Service-Key", serviceSecret)
                     .POST(HttpRequest.BodyPublishers.ofString(json))
                     .build();
 
