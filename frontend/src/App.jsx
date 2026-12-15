@@ -20,6 +20,7 @@ function errorMessage(error, fallback) {
 function App() {
   const { user, logout } = useAuth();
   const fileInput = useRef(null);
+  const versionFileInputs = useRef({});
   const reportRef = useRef(null);
   const docxPreviewRef = useRef(null);
   const integrityRef = useRef(null);
@@ -27,6 +28,7 @@ function App() {
 
   const [documents, setDocuments] = useState([]);
   const [uploading, setUploading] = useState(false);
+  const [versionUploadingId, setVersionUploadingId] = useState(null);
   const [verifyingId, setVerifyingId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [uploadError, setUploadError] = useState("");
@@ -36,6 +38,9 @@ function App() {
   const [selectionScrollKey, setSelectionScrollKey] = useState(0);
   const [verification, setVerification] = useState(null);
   const [history, setHistory] = useState([]);
+  const [provenance, setProvenance] = useState([]);
+  const [provenanceLoading, setProvenanceLoading] = useState(false);
+  const [reportDownloading, setReportDownloading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [analysis, setAnalysis] = useState(null);
   const [originalImagePreview, setOriginalImagePreview] = useState(null);
@@ -146,6 +151,56 @@ function App() {
       setUploading(false);
     }
   };
+  const handleVersionUpload = async (doc, event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+
+    if (!file) return;
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    setVersionUploadingId(doc.id);
+    setPageError("");
+    setNotice("");
+
+    try {
+      const response = await api.post(
+        `/api/documents/${doc.id}/versions`,
+        formData,
+      );
+
+      setDocuments((current) =>
+        current.map((item) => (item.id === doc.id ? response.data : item)),
+      );
+
+      if (selectedDocument?.id === doc.id) {
+        setSelectedDocument(response.data);
+        setVerification(null);
+        setHistory([]);
+        setProvenanceLoading(true);
+
+        try {
+          const provenanceResponse = await api.get(
+            `/api/documents/${doc.id}/provenance`,
+          );
+          setProvenance(provenanceResponse.data);
+        } catch {
+          setProvenance([]);
+        } finally {
+          setProvenanceLoading(false);
+        }
+      }
+
+      setNotice(`New version uploaded successfully for ${doc.filename}.`);
+    } catch (error) {
+      setPageError(
+        errorMessage(error, "New version upload failed. Please try again."),
+      );
+    } finally {
+      setVersionUploadingId(null);
+    }
+  };
 
   const handleVerify = async (doc) => {
     setVerifyingId(doc.id);
@@ -156,10 +211,12 @@ function App() {
       const response = await api.post(`/api/documents/${doc.id}/verify`);
       setVerification(response.data);
 
-      const [documentResponse, historyResponse] = await Promise.all([
-        api.get(`/api/documents/${doc.id}`),
-        api.get(`/api/documents/${doc.id}/history`),
-      ]);
+      const [documentResponse, historyResponse, provenanceResponse] =
+        await Promise.all([
+          api.get(`/api/documents/${doc.id}`),
+          api.get(`/api/documents/${doc.id}/history`),
+          api.get(`/api/documents/${doc.id}/provenance`),
+        ]);
 
       setDocuments((current) =>
         current.map((item) =>
@@ -168,6 +225,7 @@ function App() {
       );
       setSelectedDocument(documentResponse.data);
       setHistory(historyResponse.data);
+      setProvenance(provenanceResponse.data);
       setNotice(`Verification completed: ${response.data.status}.`);
     } catch (error) {
       setPageError(errorMessage(error, "Verification could not be completed."));
@@ -255,12 +313,53 @@ function App() {
     setSelectionScrollKey((current) => current + 1);
     setVerification(null);
     setPageError("");
+    setProvenance([]);
+    setProvenanceLoading(true);
 
     try {
-      const response = await api.get(`/api/documents/${doc.id}/history`);
-      setHistory(response.data);
-    } catch {
+      const [historyResponse, provenanceResponse] = await Promise.all([
+        api.get(`/api/documents/${doc.id}/history`),
+        api.get(`/api/documents/${doc.id}/provenance`),
+      ]);
+
+      setHistory(historyResponse.data);
+      setProvenance(provenanceResponse.data);
+    } catch (error) {
       setHistory([]);
+      setProvenance([]);
+      setPageError(errorMessage(error, "Could not load document provenance."));
+    } finally {
+      setProvenanceLoading(false);
+    }
+  };
+  const handleDownloadAuditReport = async (doc) => {
+    setReportDownloading(true);
+    setPageError("");
+
+    try {
+      const response = await api.get(`/api/documents/${doc.id}/audit-report`, {
+        responseType: "blob",
+      });
+
+      const url = window.URL.createObjectURL(
+        new Blob([response.data], { type: "application/pdf" }),
+      );
+
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `trustgraph-audit-${doc.id}.pdf`;
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      window.URL.revokeObjectURL(url);
+
+      setNotice("Audit report downloaded successfully.");
+    } catch (error) {
+      setPageError(errorMessage(error, "Could not download the audit report."));
+    } finally {
+      setReportDownloading(false);
     }
   };
 
@@ -282,6 +381,8 @@ function App() {
         setSelectedDocument(null);
         setVerification(null);
         setHistory([]);
+        setProvenance([]);
+        setProvenanceLoading(false);
       }
 
       setNotice("Document deleted.");
@@ -527,6 +628,13 @@ function App() {
                         {doc.fileType || "Unknown type"} ·{" "}
                         {formatSize(doc.fileSize)}
                       </span>
+
+                      <span className="document-date">
+                        Uploaded:{" "}
+                        {doc.createdAt
+                          ? new Date(doc.createdAt).toLocaleString()
+                          : "Date unavailable"}
+                      </span>
                     </div>
 
                     <span
@@ -542,6 +650,25 @@ function App() {
                   </div>
 
                   <div className="document-actions">
+                    <input
+                      ref={(element) => {
+                        versionFileInputs.current[doc.id] = element;
+                      }}
+                      type="file"
+                      accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.txt"
+                      hidden
+                      onChange={(event) => handleVersionUpload(doc, event)}
+                    />
+
+                    <button
+                      className="secondary-button"
+                      onClick={() => versionFileInputs.current[doc.id]?.click()}
+                      disabled={versionUploadingId === doc.id}
+                    >
+                      {versionUploadingId === doc.id
+                        ? "Uploading version…"
+                        : "Upload New Version"}
+                    </button>
                     <button
                       onClick={() => handleVerify(doc)}
                       disabled={verifyingId === doc.id}
@@ -843,16 +970,16 @@ function App() {
                     <strong className="risk-score">
                       {analysis.riskAssessment.score}/100
                     </strong>
-                    <span className={`risk-level risk-level-${analysis.riskAssessment.level?.toLowerCase()}`}>
+                    <span
+                      className={`risk-level risk-level-${analysis.riskAssessment.level?.toLowerCase()}`}
+                    >
                       {analysis.riskAssessment.level}
                     </span>
                   </div>
 
                   <div className="risk-summary">
                     <strong>{analysis.riskAssessment.summary}</strong>
-                    <p>
-                      Confidence: {analysis.riskAssessment.confidence}
-                    </p>
+                    <p>Confidence: {analysis.riskAssessment.confidence}</p>
                     <p>
                       Integrity verification:{" "}
                       {analysis.integrityVerification || "NOT_CHECKED"}
@@ -868,7 +995,9 @@ function App() {
                       <article className="risk-evidence-item" key={item.code}>
                         <div>
                           <strong>{item.label}</strong>
-                          <span>{item.points} points · {item.confidence} confidence</span>
+                          <span>
+                            {item.points} points · {item.confidence} confidence
+                          </span>
                         </div>
                         <p>{item.explanation}</p>
                         {item.sourceMessage && (
@@ -1245,7 +1374,10 @@ function App() {
                       <div className="ela-heatmap-container">
                         <h4>Noise Consistency Heatmap</h4>
                         <img
-                          src={analysis.visualForensics.noiseAnalysis.heatmapDataUrl}
+                          src={
+                            analysis.visualForensics.noiseAnalysis
+                              .heatmapDataUrl
+                          }
                           alt="Noise consistency heatmap"
                           className="ela-heatmap-image"
                         />
@@ -1367,11 +1499,15 @@ function App() {
                       </div>
                     </div>
 
-                    {analysis.visualForensics.edgeTextureAnalysis.heatmapDataUrl && (
+                    {analysis.visualForensics.edgeTextureAnalysis
+                      .heatmapDataUrl && (
                       <div className="ela-heatmap-container">
                         <h4>Edge and Texture Heatmap</h4>
                         <img
-                          src={analysis.visualForensics.edgeTextureAnalysis.heatmapDataUrl}
+                          src={
+                            analysis.visualForensics.edgeTextureAnalysis
+                              .heatmapDataUrl
+                          }
                           alt="Edge and texture heatmap"
                           className="ela-heatmap-image"
                         />
@@ -1503,6 +1639,17 @@ function App() {
             </div>
 
             <p className="details-filename">{selectedDocument.filename}</p>
+            <div className="details-actions">
+              <button
+                className="primary-button"
+                onClick={() => handleDownloadAuditReport(selectedDocument)}
+                disabled={reportDownloading}
+              >
+                {reportDownloading
+                  ? "Generating PDF..."
+                  : "Download Audit Report"}
+              </button>
+            </div>
 
             {verification && (
               <div
@@ -1540,6 +1687,54 @@ function App() {
                 </strong>
               </div>
             </div>
+            <h3>Provenance timeline</h3>
+
+            {provenanceLoading ? (
+              <p className="muted-copy">Loading provenance events...</p>
+            ) : provenance.length === 0 ? (
+              <p className="muted-copy">No provenance events recorded yet.</p>
+            ) : (
+              <div className="history-list">
+                {provenance.map((event, index) => (
+                  <div
+                    className="history-item"
+                    key={`${event.eventType}-${event.eventAt}-${index}`}
+                  >
+                    <strong>{event.eventType.replaceAll("_", " ")}</strong>
+
+                    <span>
+                      {event.eventAt
+                        ? new Date(event.eventAt).toLocaleString()
+                        : "Time unavailable"}
+                    </span>
+
+                    <small>{event.description}</small>
+
+                    {event.actorUserId != null && (
+                      <small>Actor ID: {event.actorUserId}</small>
+                    )}
+
+                    {event.versionNumber != null && (
+                      <small>Version: {event.versionNumber}</small>
+                    )}
+
+                    {event.filename && <small>File: {event.filename}</small>}
+
+                    {event.sha256Hash && (
+                      <small>SHA-256: {event.sha256Hash}</small>
+                    )}
+
+                    {event.result && <small>Result: {event.result}</small>}
+
+                    {event.fileAvailable != null && (
+                      <small>
+                        Snapshot available: {event.fileAvailable ? "Yes" : "No"}
+                      </small>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
 
             <h3>Verification history</h3>
 

@@ -68,6 +68,58 @@ public class FileStorageService {
         return candidate;
     }
 
+    public String createSnapshot(String sourceFilePath, Long documentId,
+            Integer versionNumber, String expectedHash) throws IOException {
+
+        Path source = resolveStoredPath(sourceFilePath);
+
+        if (!Files.isRegularFile(source)) {
+            throw new IOException("Source file is unavailable.");
+        }
+
+        String actualHash = hash(source);
+
+        if (!actualHash.equalsIgnoreCase(expectedHash)) {
+            throw new IOException("Source file hash does not match the recorded fingerprint.");
+        }
+
+        Path snapshotDirectory = storageRoot
+                .resolve("versions")
+                .resolve(String.valueOf(documentId))
+                .normalize();
+
+        if (!snapshotDirectory.startsWith(storageRoot)) {
+            throw new IOException("Invalid snapshot directory.");
+        }
+
+        Files.createDirectories(snapshotDirectory);
+
+        String snapshotName = "v" + versionNumber + "-" + UUID.randomUUID()
+                + getExtension(source.getFileName().toString());
+
+        Path snapshot = snapshotDirectory.resolve(snapshotName).normalize();
+
+        if (!snapshot.startsWith(snapshotDirectory)) {
+            throw new IOException("Invalid snapshot path.");
+        }
+
+        Files.copy(source, snapshot);
+
+        String snapshotHash = hash(snapshot);
+
+        if (!snapshotHash.equalsIgnoreCase(expectedHash)) {
+            Files.deleteIfExists(snapshot);
+            throw new IOException("Snapshot integrity verification failed.");
+        }
+
+        return snapshot.toAbsolutePath().normalize().toString();
+    }
+
+    private String getExtension(String filename) {
+        int dot = filename.lastIndexOf('.');
+        return dot >= 0 ? filename.substring(dot) : "";
+    }
+
     public String hash(Path path) throws IOException {
         try (InputStream input = Files.newInputStream(path)) { return sha256(input); }
     }

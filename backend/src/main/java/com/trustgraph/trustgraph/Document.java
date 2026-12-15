@@ -58,6 +58,23 @@ public class Document {
     )
     private List<VerificationRecord> verificationHistory = new ArrayList<>();
 
+    @OneToMany(
+        mappedBy = "document",
+        cascade = CascadeType.ALL,
+        orphanRemoval = true,
+        fetch = FetchType.LAZY
+    )
+    private List<DocumentVersion> versions = new ArrayList<>();
+
+    @Column
+    private Integer currentVersionNumber;
+
+    @Column(nullable = false)
+    private boolean deleted = false;
+
+    @Column
+    private LocalDateTime deletedAt;
+
     @PrePersist
     void onCreate() {
         if (createdAt == null) {
@@ -132,4 +149,33 @@ public class Document {
     public void setOwner(AppUser owner) {
         this.owner = owner;
     }
+
+    public List<DocumentVersion> getVersions() {
+        return versions;
+    }
+
+    public Integer getCurrentVersionNumber() {
+        return currentVersionNumber;
+    }
+
+    public void setCurrentVersionNumber(Integer currentVersionNumber) {
+        this.currentVersionNumber = currentVersionNumber;
+    }
+
+    public boolean isDeleted() {
+        return deleted;
+    }
+
+    public void setDeleted(boolean deleted) {
+        this.deleted = deleted;
+    }
+
+    public LocalDateTime getDeletedAt() {
+        return deletedAt;
+    }
+
+    public void setDeletedAt(LocalDateTime deletedAt) {
+        this.deletedAt = deletedAt;
+    }
+
 }

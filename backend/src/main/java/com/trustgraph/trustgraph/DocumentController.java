@@ -1,4 +1,3 @@
-
 package com.trustgraph.trustgraph;
 
 import java.io.IOException;
@@ -33,10 +32,16 @@ public class DocumentController {
 
     private final DocumentService service;
     private final FileStorageService storage;
+    private final AuditReportService auditReportService;
 
-    public DocumentController(DocumentService service, FileStorageService storage) {
+    public DocumentController(
+            DocumentService service,
+            FileStorageService storage,
+            AuditReportService auditReportService) {
+
         this.service = service;
         this.storage = storage;
+        this.auditReportService = auditReportService;
     }
 
     @GetMapping
@@ -61,6 +66,16 @@ public class DocumentController {
                 .body(service.upload(file, currentUserId(jwt)));
     }
 
+    @PostMapping("/{id}/versions")
+    public ResponseEntity<DocumentResponse> uploadNewVersion(
+            @PathVariable Long id,
+            @RequestParam("file") MultipartFile file,
+            @AuthenticationPrincipal Jwt jwt) throws IOException {
+
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(service.uploadNewVersion(id, file, currentUserId(jwt)));
+    }
+
     @PostMapping("/{id}/verify")
     public VerificationResponse verify(
             @PathVariable Long id,
@@ -75,6 +90,36 @@ public class DocumentController {
             @AuthenticationPrincipal Jwt jwt) {
 
         return service.history(id, currentUserId(jwt));
+    }
+
+    @GetMapping("/{id}/provenance")
+    public List<ProvenanceEventResponse> provenance(
+            @PathVariable Long id,
+            @AuthenticationPrincipal Jwt jwt) {
+        return service.provenance(id, currentUserId(jwt));
+    }
+
+    @GetMapping("/{id}/audit-report")
+    public ResponseEntity<byte[]> downloadAuditReport(
+            @PathVariable Long id,
+            @AuthenticationPrincipal Jwt jwt) throws IOException {
+
+        byte[] report = auditReportService.generateReport(
+                id,
+                currentUserId(jwt));
+
+        HttpHeaders headers = new HttpHeaders();
+
+        headers.setContentType(MediaType.APPLICATION_PDF);
+
+        headers.setContentDisposition(
+                ContentDisposition.attachment()
+                        .filename("trustgraph-audit-" + id + ".pdf")
+                        .build());
+
+        return ResponseEntity.ok()
+                .headers(headers)
+                .body(report);
     }
 
     @GetMapping("/{id}/preview")
