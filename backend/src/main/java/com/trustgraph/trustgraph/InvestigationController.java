@@ -2,6 +2,7 @@ package com.trustgraph.trustgraph;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -49,6 +50,13 @@ public class InvestigationController {
                 .stream()
                 .map(record -> InvestigationResponse.from(record, mapper))
                 .toList();
+    }
+
+    @GetMapping("/intelligence")
+    public Map<String, Object> intelligence(
+            @AuthenticationPrincipal Jwt jwt) {
+
+        return investigations.intelligence(currentUserId(jwt));
     }
 
     @GetMapping("/{id}")

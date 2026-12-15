@@ -42,6 +42,8 @@ function App() {
   const [investigationHistoryLoading, setInvestigationHistoryLoading] =
     useState(false);
   const [selectedInvestigation, setSelectedInvestigation] = useState(null);
+  const [investigationIntelligence, setInvestigationIntelligence] = useState(null);
+  const [intelligenceLoading, setIntelligenceLoading] = useState(false);
   const [provenance, setProvenance] = useState([]);
   const [provenanceLoading, setProvenanceLoading] = useState(false);
   const [reportDownloading, setReportDownloading] = useState(false);
@@ -137,6 +139,23 @@ function App() {
   useEffect(() => {
     loadInvestigationHistory();
   }, [loadInvestigationHistory]);
+
+  const loadInvestigationIntelligence = useCallback(async () => {
+    setIntelligenceLoading(true);
+    try {
+      const response = await api.get("/api/investigations/intelligence");
+      setInvestigationIntelligence(response.data);
+    } catch {
+      setInvestigationIntelligence(null);
+    } finally {
+      setIntelligenceLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadInvestigationIntelligence();
+  }, [loadInvestigationIntelligence]);
+
   const handleOpenInvestigation = async (id) => {
     setPageError("");
     setSelectedInvestigation(null);
@@ -675,6 +694,164 @@ function App() {
             </small>
           </div>
         </section>
+
+        <section className="cross-intelligence-panel">
+          <div className="section-header">
+            <div>
+              <p className="tag">ADVANCED ANALYTICS</p>
+              <h2>Cross-Document Intelligence</h2>
+              <p className="muted-copy">
+                Patterns and risk indicators aggregated from your saved investigations.
+              </p>
+            </div>
+            <button
+              className="secondary-button"
+              onClick={loadInvestigationIntelligence}
+              disabled={intelligenceLoading}
+            >
+              {intelligenceLoading ? "Refreshing..." : "Refresh insights"}
+            </button>
+          </div>
+
+          {!investigationIntelligence ? (
+            <div className="empty-state">
+              <p>
+                {intelligenceLoading
+                  ? "Building cross-document insights..."
+                  : "Cross-document intelligence is currently unavailable."}
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="cross-intelligence-metrics">
+                <article>
+                  <span>Total investigations</span>
+                  <strong>{investigationIntelligence.totalInvestigations}</strong>
+                </article>
+                <article>
+                  <span>Unique analyzed documents</span>
+                  <strong>{investigationIntelligence.analyzedDocuments}</strong>
+                </article>
+                <article>
+                  <span>Average risk indicator</span>
+                  <strong>{investigationIntelligence.averageRiskScore}</strong>
+                  <small>Out of 100 · scored documents only</small>
+                </article>
+                <article>
+                  <span>Recurring evidence patterns</span>
+                  <strong>{investigationIntelligence.recurringFindings.length}</strong>
+                </article>
+              </div>
+
+              <div className="cross-intelligence-grid">
+                <article className="cross-intelligence-card">
+                  <h3>Risk distribution</h3>
+                  {Object.entries(investigationIntelligence.riskDistribution).map(
+                    ([level, count]) => {
+                      const total = Math.max(
+                        1,
+                        investigationIntelligence.analyzedDocuments
+                      );
+                      const percentage = Math.round((count / total) * 100);
+                      return (
+                        <div className="intelligence-bar-row" key={level}>
+                          <div>
+                            <span>{level}</span>
+                            <strong>{count}</strong>
+                          </div>
+                          <div className="intelligence-bar-track">
+                            <span style={{ width: `${percentage}%` }} />
+                          </div>
+                        </div>
+                      );
+                    }
+                  )}
+                </article>
+
+                <article className="cross-intelligence-card">
+                  <h3>Highest-risk documents</h3>
+                  {investigationIntelligence.highestRiskDocuments.length === 0 ? (
+                    <p className="muted-copy">No scored documents available yet.</p>
+                  ) : (
+                    <>
+                      {investigationIntelligence.highestRiskDocuments.every(
+                        (item) => Number(item.riskScore) === 0
+                      ) && (
+                        <p className="muted-copy">
+                          All documents currently shown have a 0/100 risk indicator.
+                          A zero score is not proof of authenticity.
+                        </p>
+                      )}
+                      <div className="intelligence-record-list">
+                        {investigationIntelligence.highestRiskDocuments.map((item) => (
+                        <div key={item.documentId}>
+                          <strong>{item.filename}</strong>
+                          <span>
+                            {item.riskLevel || "UNASSESSED"} · {item.riskScore}/100
+                          </span>
+                        </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </article>
+
+                <article className="cross-intelligence-card">
+                  <h3>Recurring evidence patterns</h3>
+                  {investigationIntelligence.recurringFindings.length === 0 ? (
+                    <p className="muted-copy">
+                      No findings currently recur across multiple analyzed documents.
+                    </p>
+                  ) : (
+                    <div className="intelligence-record-list">
+                      {investigationIntelligence.recurringFindings.map((item) => (
+                        <div key={item.code}>
+                          <strong>{item.code}</strong>
+                          <span>
+                            Appears in {item.documentCount} distinct documents
+                          </span>
+                          <p>{item.message}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </article>
+
+                <article className="cross-intelligence-card">
+                  <h3>Investigation activity</h3>
+                  {investigationIntelligence.activityTrend.length === 0 ? (
+                    <p className="muted-copy">No investigation activity recorded yet.</p>
+                  ) : (
+                    <div className="intelligence-record-list">
+                      {investigationIntelligence.activityTrend.slice(-10).map((item) => (
+                        <div key={item.date}>
+                          <strong>{item.date}</strong>
+                          <span>
+                            {item.count} {item.count === 1 ? "investigation" : "investigations"}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </article>
+              </div>
+
+              <article className="cross-intelligence-card intelligence-recommendations">
+                <h3>Recommended investigation actions</h3>
+                <ul>
+                  {investigationIntelligence.recommendations.map((item, index) => (
+                    <li key={index}>{item}</li>
+                  ))}
+                </ul>
+              </article>
+
+              <p className="intelligence-disclaimer">
+                {investigationIntelligence.interpretationNote}
+              </p>
+            </>
+          )}
+        </section>
+
         <section className="recent investigation-history" id="investigations">
           <div className="section-header">
             <div>

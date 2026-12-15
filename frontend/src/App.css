@@ -3154,3 +3154,178 @@ input:focus-visible {
   }
 }
 
+
+
+
+/* Delivery 8 — Cross-Document Intelligence */
+.cross-intelligence-panel {
+  margin: 28px 0;
+  padding: 26px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+}
+
+.cross-intelligence-panel .section-header {
+  align-items: flex-start;
+  gap: 18px;
+}
+
+.cross-intelligence-panel .section-header h2 {
+  margin-bottom: 8px;
+  color: #0f2742;
+}
+
+.cross-intelligence-panel .muted-copy {
+  color: #64748b;
+  line-height: 1.5;
+}
+
+.cross-intelligence-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 22px 0;
+}
+
+.cross-intelligence-metrics article {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 18px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.cross-intelligence-metrics span,
+.cross-intelligence-metrics small {
+  color: #64748b;
+  font-size: 13px;
+}
+
+.cross-intelligence-metrics strong {
+  color: #0f2742;
+  font-size: 27px;
+}
+
+.cross-intelligence-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.cross-intelligence-card {
+  min-width: 0;
+  padding: 20px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.cross-intelligence-card h3 {
+  margin: 0 0 16px;
+  color: #0f2742;
+}
+
+.intelligence-bar-row {
+  margin: 14px 0;
+}
+
+.intelligence-bar-row > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 7px;
+  color: #475569;
+  font-size: 13px;
+}
+
+.intelligence-bar-track {
+  height: 9px;
+  overflow: hidden;
+  background: #e8edf3;
+  border-radius: 99px;
+}
+
+.intelligence-bar-track span {
+  display: block;
+  height: 100%;
+  background: #0d9488;
+  border-radius: inherit;
+}
+
+.intelligence-record-list {
+  display: grid;
+  gap: 12px;
+}
+
+.intelligence-record-list > div {
+  display: grid;
+  gap: 5px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #edf0f4;
+}
+
+.intelligence-record-list > div:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.intelligence-record-list strong {
+  color: #0f2742;
+  overflow-wrap: anywhere;
+}
+
+.intelligence-record-list span {
+  color: #0d9488;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.intelligence-record-list p {
+  margin: 2px 0 0;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+.intelligence-recommendations {
+  margin-top: 16px;
+}
+
+.intelligence-recommendations ul {
+  padding-left: 20px;
+}
+
+.intelligence-recommendations li {
+  margin: 10px 0;
+  color: #475569;
+  line-height: 1.6;
+}
+
+.intelligence-disclaimer {
+  margin: 18px 0 0;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+@media (max-width: 850px) {
+  .cross-intelligence-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 650px) {
+  .cross-intelligence-panel {
+    padding: 16px;
+  }
+
+  .cross-intelligence-grid,
+  .cross-intelligence-metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .cross-intelligence-panel .section-header {
+    flex-direction: column;
+  }
+}
