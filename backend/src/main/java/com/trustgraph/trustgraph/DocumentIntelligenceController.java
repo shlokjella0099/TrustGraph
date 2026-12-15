@@ -1,4 +1,3 @@
-
 package com.trustgraph.trustgraph;
 
 import java.io.IOException;
@@ -34,6 +33,7 @@ public class DocumentIntelligenceController {
     private final DocumentService documents;
     private final FileStorageService storage;
     private final ObjectMapper mapper;
+    private final InvestigationService investigations;
 
     private final HttpClient client = HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_1_1)
@@ -46,12 +46,14 @@ public class DocumentIntelligenceController {
             DocumentService documents,
             FileStorageService storage,
             ObjectMapper mapper,
-            @Value("${trustgraph.ai-service.url:http://localhost:8001}") String serviceUrl) {
+            @Value("${trustgraph.ai-service.url:http://localhost:8001}") String serviceUrl,
+            InvestigationService investigations) {
 
         this.documents = documents;
         this.storage = storage;
         this.mapper = mapper;
         this.serviceUrl = serviceUrl;
+        this.investigations = investigations;
     }
 
     @PostMapping("/documents/{id}/analyze")
@@ -59,7 +61,8 @@ public class DocumentIntelligenceController {
             @PathVariable Long id,
             @AuthenticationPrincipal Jwt jwt) throws IOException {
 
-        Document document = documents.get(id, currentUserId(jwt));
+        Long ownerId = currentUserId(jwt);
+        Document document = documents.get(id, ownerId);
 
         Path path = storage.resolveStoredPath(document.getFilePath());
 
@@ -67,13 +70,16 @@ public class DocumentIntelligenceController {
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND, "Stored document file is missing.");
         }
-
-        return callAi("/analyze", Map.of(
+        Map<String, Object> result = callAi("/analyze", Map.of(
                 "filename", document.getFilename(),
                 "content_type", document.getFileType(),
                 "content_base64", Base64.getEncoder()
                         .encodeToString(Files.readAllBytes(path)),
                 "verification_status", document.getStatus()));
+
+        investigations.save(ownerId, "ANALYSIS", id, null, result);
+
+        return result;
     }
 
     @PostMapping("/compare")
@@ -93,9 +99,18 @@ public class DocumentIntelligenceController {
         Document first = documents.get(firstDocumentId, ownerId);
         Document second = documents.get(secondDocumentId, ownerId);
 
-        return callAi("/compare", Map.of(
+        Map<String, Object> result = callAi("/compare", Map.of(
                 "first", payload(first),
                 "second", payload(second)));
+
+        investigations.save(
+                ownerId,
+                "COMPARISON",
+                firstDocumentId,
+                secondDocumentId,
+                result);
+
+        return result;
     }
 
     private Map<String, Object> payload(Document document) throws IOException {
@@ -139,8 +154,8 @@ public class DocumentIntelligenceController {
             String json = mapper.writeValueAsString(body);
 
             System.out.println("AI REQUEST JSON LENGTH: " + json.length());
-            System.out.println("AI REQUEST JSON: " +
-                    json.replaceAll(
+            System.out.println("AI REQUEST JSON: "
+                    + json.replaceAll(
                             "\\\\\"content_base64\\\\\":\\\"[^\\\"]*\\\"",
                             "\\\\\"content_base64\\\\\":\\\"[REDACTED]\\\""));
 

@@ -38,6 +38,10 @@ function App() {
   const [selectionScrollKey, setSelectionScrollKey] = useState(0);
   const [verification, setVerification] = useState(null);
   const [history, setHistory] = useState([]);
+  const [investigationHistory, setInvestigationHistory] = useState([]);
+  const [investigationHistoryLoading, setInvestigationHistoryLoading] =
+    useState(false);
+  const [selectedInvestigation, setSelectedInvestigation] = useState(null);
   const [provenance, setProvenance] = useState([]);
   const [provenanceLoading, setProvenanceLoading] = useState(false);
   const [reportDownloading, setReportDownloading] = useState(false);
@@ -114,6 +118,89 @@ function App() {
   useEffect(() => {
     loadDocuments();
   }, [loadDocuments]);
+  const loadInvestigationHistory = useCallback(async () => {
+    setInvestigationHistoryLoading(true);
+
+    try {
+      const response = await api.get("/api/investigations");
+      setInvestigationHistory(response.data);
+    } catch (error) {
+      setPageError(
+        errorMessage(error, "Could not load investigation history."),
+      );
+    } finally {
+      setInvestigationHistoryLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadInvestigationHistory();
+  }, [loadInvestigationHistory]);
+  const handleOpenInvestigation = async (id) => {
+    setPageError("");
+    setSelectedInvestigation(null);
+    setAnalysis(null);
+    setComparison(null);
+
+    try {
+      const response = await api.get(`/api/investigations/${id}`);
+      const investigation = response.data;
+
+      setSelectedInvestigation(investigation);
+
+      if (investigation.investigationType === "ANALYSIS") {
+        setAnalysis(investigation.result);
+      } else if (investigation.investigationType === "COMPARISON") {
+        setComparison(investigation.result);
+      }
+
+      setNotice(
+        `Opened saved ${investigation.investigationType.toLowerCase()} investigation.`,
+      );
+
+      requestAnimationFrame(() => {
+        reportRef.current?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      });
+    } catch (error) {
+      setPageError(errorMessage(error, "Could not open this investigation."));
+    }
+  };
+
+  const handleDownloadInvestigation = async (id) => {
+    setPageError("");
+    setNotice("");
+
+    try {
+      const response = await api.get(`/api/investigations/${id}/report`, {
+        responseType: "blob",
+      });
+
+      const pdfUrl = window.URL.createObjectURL(
+        new Blob([response.data], {
+          type: "application/pdf",
+        }),
+      );
+
+      const link = document.createElement("a");
+      link.href = pdfUrl;
+      link.download = `TrustGraph-Investigation-${id}.pdf`;
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      window.URL.revokeObjectURL(pdfUrl);
+
+      setNotice(`Investigation ${id} PDF downloaded successfully.`);
+    } catch (error) {
+      setPageError(
+        errorMessage(error, "Could not download investigation report."),
+      );
+    }
+  };
 
   const stats = useMemo(
     () => ({
@@ -583,6 +670,71 @@ function App() {
             </small>
           </div>
         </section>
+        <section className="recent investigation-history" id="investigations">
+          <div className="section-header">
+            <div>
+              <p className="tag">SAVED AI WORK</p>
+              <h2>Investigation History</h2>
+            </div>
+            <span>{investigationHistory.length} investigations</span>
+          </div>
+
+          {investigationHistoryLoading ? (
+            <div className="empty-state">
+              <p>Loading investigation history…</p>
+            </div>
+          ) : investigationHistory.length === 0 ? (
+            <div className="empty-state">
+              <h3>No saved investigations yet</h3>
+              <p>AI analyses and document comparisons will appear here.</p>
+            </div>
+          ) : (
+            <div className="document-list">
+              {investigationHistory.map((item) => (
+                <article className="document-item" key={item.id}>
+                  <div className="document-info">
+                    <span className="document-type">
+                      {item.investigationType === "ANALYSIS"
+                        ? "AI ANALYSIS"
+                        : "DOCUMENT COMPARISON"}
+                    </span>
+                    <h3>{item.primaryFilename || "Primary document"}</h3>
+                    {item.secondaryFilename && (
+                      <p>Compared with: {item.secondaryFilename}</p>
+                    )}
+                    <p>
+                      {item.createdAt
+                        ? new Date(item.createdAt).toLocaleString()
+                        : "Date unavailable"}
+                    </p>
+                  </div>
+
+                  <div className="document-actions">
+                    {item.riskLevel && (
+                      <span
+                        className={`status-badge status-${item.riskLevel.toLowerCase()}`}
+                      >
+                        {item.riskLevel} RISK
+                      </span>
+                    )}
+                    <button
+                      className="secondary-button"
+                      onClick={() => handleOpenInvestigation(item.id)}
+                    >
+                      Open Investigation
+                    </button>
+                    <button
+                      className="secondary-button"
+                      onClick={() => handleDownloadInvestigation(item.id)}
+                    >
+                      Download PDF
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
 
         <section className="recent" id="documents">
           <div className="section-header">
@@ -1021,6 +1173,99 @@ function App() {
                   <p>{analysis.riskAssessment.scoringMethod}</p>
                   <ul>
                     {analysis.riskAssessment.limitations?.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </details>
+              </section>
+            )}
+
+            {analysis.evidenceCorrelation && (
+              <section className="evidence-intelligence-panel">
+                <p className="tag">EVIDENCE INTELLIGENCE</p>
+                <h3>Correlated investigation findings</h3>
+
+                <div className="evidence-intelligence-overview">
+                  <div>
+                    <span>Total findings</span>
+                    <strong>{analysis.evidenceCorrelation.findingCount}</strong>
+                  </div>
+                  <div>
+                    <span>Evidence groups</span>
+                    <strong>{analysis.evidenceCorrelation.groupCount}</strong>
+                  </div>
+                  <div>
+                    <span>Independent evidence</span>
+                    <strong>
+                      {analysis.evidenceCorrelation.independentEvidenceCount}
+                    </strong>
+                  </div>
+                </div>
+
+                <h3>Evidence groups</h3>
+                {analysis.evidenceCorrelation.groups?.length > 0 ? (
+                  analysis.evidenceCorrelation.groups.map((group) => (
+                    <article className="evidence-group" key={group.group}>
+                      <h4>{group.group}</h4>
+                      {group.findings.map((finding) => (
+                        <div className="evidence-group-item" key={finding.code}>
+                          <strong>{finding.code}</strong>
+                          <span>
+                            Priority {finding.priority} · {finding.severity}
+                          </span>
+                          <p>{finding.message}</p>
+                        </div>
+                      ))}
+                    </article>
+                  ))
+                ) : (
+                  <p className="muted-copy">
+                    No evidence groups were identified.
+                  </p>
+                )}
+
+                <h3>Prioritized findings</h3>
+                <div className="prioritized-findings">
+                  {analysis.evidenceCorrelation.prioritizedFindings?.map(
+                    (finding) => (
+                      <article key={finding.code}>
+                        <strong>{finding.code}</strong>
+                        <span>
+                          Priority {finding.priority} · {finding.group}
+                        </span>
+                        <p>{finding.message}</p>
+                      </article>
+                    ),
+                  )}
+                </div>
+
+                <h3>Evidence correlations</h3>
+                {analysis.evidenceCorrelation.correlations?.length > 0 ? (
+                  analysis.evidenceCorrelation.correlations.map(
+                    (correlation, index) => (
+                      <article
+                        className="evidence-correlation"
+                        key={`${correlation.type}-${index}`}
+                      >
+                        <strong>{correlation.type}</strong>
+                        <p>{correlation.explanation}</p>
+                        <span>
+                          Related findings:{" "}
+                          {correlation.findingCodes.join(", ")}
+                        </span>
+                      </article>
+                    ),
+                  )
+                ) : (
+                  <p className="muted-copy">
+                    No overlapping evidence relationships were identified.
+                  </p>
+                )}
+
+                <details className="evidence-limitations">
+                  <summary>Evidence interpretation limitations</summary>
+                  <ul>
+                    {analysis.evidenceCorrelation.limitations?.map((item) => (
                       <li key={item}>{item}</li>
                     ))}
                   </ul>

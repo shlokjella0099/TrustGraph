@@ -3035,3 +3035,122 @@ input:focus-visible {
 .risk-dashboard .muted-copy {
   color: #aab3c4;
 }
+
+/* Evidence Intelligence Dashboard */
+
+.evidence-intelligence-panel {
+  margin-top: 28px;
+  padding: 26px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+}
+
+.evidence-intelligence-panel > .tag {
+  color: #0d9488;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+}
+
+.evidence-intelligence-overview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 20px 0 28px;
+}
+
+.evidence-intelligence-overview > div {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.evidence-intelligence-overview span {
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.evidence-intelligence-overview strong {
+  color: #0f2742;
+  font-size: 30px;
+}
+
+.evidence-group,
+.prioritized-findings article,
+.evidence-correlation {
+  margin: 14px 0;
+  padding: 18px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.evidence-group h4 {
+  margin-top: 0;
+  color: #0f766e;
+}
+
+.evidence-group-item,
+.prioritized-findings article {
+  margin-top: 12px;
+}
+
+.evidence-group-item strong,
+.prioritized-findings article strong {
+  display: block;
+  color: #0f2742;
+  overflow-wrap: anywhere;
+}
+
+.evidence-group-item span,
+.prioritized-findings article span,
+.evidence-correlation span {
+  display: inline-block;
+  margin-top: 7px;
+  color: #0d9488;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.evidence-group-item p,
+.prioritized-findings article p,
+.evidence-correlation p {
+  color: #475569;
+  line-height: 1.6;
+}
+
+.evidence-limitations {
+  margin-top: 20px;
+  padding: 16px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.evidence-limitations summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: #334155;
+}
+
+.evidence-limitations li {
+  margin: 8px 0;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+@media (max-width: 650px) {
+  .evidence-intelligence-overview {
+    grid-template-columns: 1fr;
+  }
+
+  .evidence-intelligence-panel {
+    padding: 16px;
+  }
+}
+

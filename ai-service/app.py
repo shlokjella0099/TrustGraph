@@ -17,6 +17,7 @@ from PIL import Image, ExifTags
 from pydantic import BaseModel, Field
 from visual_forensics import analyze_visual_evidence
 from risk_assessment import assess_risk
+from evidence_correlation import correlate_evidence
 
 app = FastAPI(title="TrustGraph Intelligence Service", version="1.0.0")
 MAX_BYTES = 25 * 1024 * 1024
@@ -255,14 +256,16 @@ def analyze_bytes(payload: FilePayload) -> dict[str, Any]:
     findings: list[dict[str, str]] = []
 
     if (payload.verification_status or "").upper() == "MODIFIED":
-        findings.append({
-            "severity": "warning",
-            "code": "CONTENT_HASH_MISMATCH",
-            "message": (
-                "Backend SHA-256 verification found that the current stored "
-                "file bytes differ from the fingerprint recorded at upload."
-            ),
-        })
+        findings.append(
+            {
+                "severity": "warning",
+                "code": "CONTENT_HASH_MISMATCH",
+                "message": (
+                    "Backend SHA-256 verification found that the current stored "
+                    "file bytes differ from the fingerprint recorded at upload."
+                ),
+            }
+        )
 
     extracted = ""
     method = "none"
@@ -471,6 +474,7 @@ def analyze_bytes(payload: FilePayload) -> dict[str, Any]:
         },
         "visualForensics": visual_forensics,
         "riskAssessment": assess_risk(findings, visual_forensics),
+        "evidenceCorrelation": correlate_evidence(findings, visual_forensics),
         "findings": findings,
         "limitations": [
             "Metadata may be absent, modified, or rewritten by software and is not proof of authenticity.",
