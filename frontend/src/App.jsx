@@ -29,6 +29,7 @@ function App() {
   const [documents, setDocuments] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [versionUploadingId, setVersionUploadingId] = useState(null);
+  const [downloadingVersionId, setDownloadingVersionId] = useState(null);
   const [verifyingId, setVerifyingId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [uploadError, setUploadError] = useState("");
@@ -306,6 +307,46 @@ function App() {
       );
     } finally {
       setVersionUploadingId(null);
+    }
+  };
+
+  const handleVersionDownload = async (docId, event) => {
+    const versionNumber = event.versionNumber;
+    const downloadId = `${docId}-${versionNumber}`;
+
+    setDownloadingVersionId(downloadId);
+    setPageError("");
+    setNotice("");
+
+    try {
+      const response = await api.get(
+        `/api/documents/${docId}/versions/${versionNumber}/download`,
+        { responseType: "blob" },
+      );
+
+      const blobUrl = window.URL.createObjectURL(
+        new Blob([response.data], {
+          type: response.headers["content-type"] || "application/octet-stream",
+        }),
+      );
+
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = event.filename || `document-version-${versionNumber}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(blobUrl);
+
+      setNotice(
+        `Version ${versionNumber} downloaded. Its SHA-256 fingerprint was verified by the server.`,
+      );
+    } catch (error) {
+      setPageError(
+        errorMessage(error, `Could not download Version ${versionNumber}.`),
+      );
+    } finally {
+      setDownloadingVersionId(null);
     }
   };
 
@@ -2158,6 +2199,19 @@ function App() {
                         Snapshot available: {event.fileAvailable ? "Yes" : "No"}
                       </small>
                     )}
+                    {event.eventType === "VERSION_UPLOADED"
+                      && event.fileAvailable
+                      && event.versionNumber != null && (
+                        <button
+                          type="button"
+                          onClick={() => handleVersionDownload(selectedDocument.id, event)}
+                          disabled={downloadingVersionId === `${selectedDocument.id}-${event.versionNumber}`}
+                        >
+                          {downloadingVersionId === `${selectedDocument.id}-${event.versionNumber}`
+                            ? "Verifying and downloading…"
+                            : `Download Version ${event.versionNumber}`}
+                        </button>
+                      )}
                   </div>
                 ))}
               </div>

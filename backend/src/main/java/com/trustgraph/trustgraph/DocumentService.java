@@ -1,8 +1,7 @@
 package com.trustgraph.trustgraph;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.io.InputStream;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.ArrayList;
@@ -111,6 +110,44 @@ public class DocumentService {
                 -> second.eventAt().compareTo(first.eventAt()));
 
         return events;
+    }
+
+    @Transactional(readOnly = true)
+    public DocumentVersion getVerifiedVersion(
+            Long id, Integer versionNumber, Long ownerId) throws IOException {
+
+        get(id, ownerId);
+
+        DocumentVersion version = versions
+                .findByDocumentIdAndVersionNumber(id, versionNumber)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Document version not found."));
+
+        String snapshotPath = version.getSnapshotPath();
+
+        if (!version.isFileAvailable()
+                || snapshotPath == null
+                || snapshotPath.isBlank()
+                || !storage.exists(snapshotPath)) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "Historical version snapshot is unavailable.");
+        }
+
+        String expectedHash = version.getSha256Hash();
+
+        if (expectedHash == null || expectedHash.isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Historical version has no recorded SHA-256 fingerprint.");
+        }
+
+        String actualHash = storage.hash(snapshotPath);
+
+        if (!expectedHash.equalsIgnoreCase(actualHash)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Historical version integrity check failed. Download blocked.");
+        }
+
+        return version;
     }
 
     @Transactional(readOnly = true)
@@ -271,16 +308,12 @@ public class DocumentService {
         String observedHash = null;
         String result;
         String explanation;
-        Path path;
-
         try {
-            path = storage.resolveStoredPath(document.getFilePath());
-
-            if (!Files.isRegularFile(path)) {
+            if (!storage.exists(document.getFilePath())) {
                 result = "MISSING";
                 explanation = "The stored file could not be found. No integrity conclusion can be made.";
             } else {
-                observedHash = storage.hash(path);
+                observedHash = storage.hash(document.getFilePath());
                 boolean same = observedHash.equalsIgnoreCase(document.getSha256Hash());
                 result = same ? "VERIFIED" : "MODIFIED";
                 explanation = same
@@ -374,9 +407,7 @@ public class DocumentService {
 
                 String snapshotPath = null;
                 boolean fileAvailable = false;
-                Path source = storage.resolveStoredPath(document.getFilePath());
-
-                if (Files.isRegularFile(source)) {
+                if (storage.exists(document.getFilePath())) {
                     snapshotPath = storage.createSnapshot(
                             document.getFilePath(),
                             documentId,

@@ -1,11 +1,10 @@
 package com.trustgraph.trustgraph;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.io.InputStream;
 import java.util.List;
 
-import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -76,6 +75,37 @@ public class DocumentController {
                 .body(service.uploadNewVersion(id, file, currentUserId(jwt)));
     }
 
+    @GetMapping("/{id}/versions/{versionNumber}/download")
+    public ResponseEntity<Resource> downloadVersion(
+            @PathVariable Long id,
+            @PathVariable Integer versionNumber,
+            @AuthenticationPrincipal Jwt jwt) throws IOException {
+
+        DocumentVersion version = service.getVerifiedVersion(
+                id, versionNumber, currentUserId(jwt));
+
+        MediaType mediaType;
+        try {
+            mediaType = MediaType.parseMediaType(version.getFileType());
+        } catch (Exception ignored) {
+            mediaType = MediaType.APPLICATION_OCTET_STREAM;
+        }
+
+        String snapshotPath = version.getSnapshotPath();
+
+        return ResponseEntity.ok()
+                .contentType(mediaType)
+                .contentLength(storage.size(snapshotPath))
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment()
+                                .filename(version.getFilename())
+                                .build()
+                                .toString())
+                .header("X-TrustGraph-SHA256", version.getSha256Hash())
+                .body(new InputStreamResource(storage.openStream(snapshotPath)));
+    }
+
     @PostMapping("/{id}/verify")
     public VerificationResponse verify(
             @PathVariable Long id,
@@ -142,9 +172,9 @@ public class DocumentController {
             Long id, boolean attachment, Long ownerId) throws IOException {
 
         Document document = service.get(id, ownerId);
-        Path path = storage.resolveStoredPath(document.getFilePath());
+        String storageKey = document.getFilePath();
 
-        if (!Files.isRegularFile(path)) {
+        if (!storage.exists(storageKey)) {
             return ResponseEntity.notFound().build();
         }
 
@@ -160,14 +190,14 @@ public class DocumentController {
 
         return ResponseEntity.ok()
                 .contentType(mediaType)
-                .contentLength(Files.size(path))
+                .contentLength(storage.size(storageKey))
                 .header(
                         HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.builder(disposition)
                                 .filename(document.getFilename())
                                 .build()
                                 .toString())
-                .body(new FileSystemResource(path));
+                .body(new InputStreamResource(storage.openStream(storageKey)));
     }
 
     private Long currentUserId(Jwt jwt) {

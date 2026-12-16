@@ -3329,3 +3329,29 @@ input:focus-visible {
     flex-direction: column;
   }
 }
+/* Historical version download layout fix */
+.history-item {
+  min-width: 0;
+}
+
+.history-item small {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.history-item button {
+  grid-column: 1 / -1;
+  justify-self: start;
+  width: auto;
+  max-width: 100%;
+  margin-top: 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 800px) {
+  .history-item button {
+    grid-column: 1;
+  }
+}

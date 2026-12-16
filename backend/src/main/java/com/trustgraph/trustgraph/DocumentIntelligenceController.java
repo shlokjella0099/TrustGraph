@@ -5,8 +5,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.io.InputStream;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.Map;
@@ -67,9 +66,7 @@ public class DocumentIntelligenceController {
         Long ownerId = currentUserId(jwt);
         Document document = documents.get(id, ownerId);
 
-        Path path = storage.resolveStoredPath(document.getFilePath());
-
-        if (!Files.isRegularFile(path)) {
+        if (!storage.exists(document.getFilePath())) {
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND, "Stored document file is missing.");
         }
@@ -77,7 +74,7 @@ public class DocumentIntelligenceController {
                 "filename", document.getFilename(),
                 "content_type", document.getFileType(),
                 "content_base64", Base64.getEncoder()
-                        .encodeToString(Files.readAllBytes(path)),
+                        .encodeToString(readStoredFile(document.getFilePath())),
                 "verification_status", document.getStatus()));
 
         investigations.save(ownerId, "ANALYSIS", id, null, result);
@@ -118,9 +115,7 @@ public class DocumentIntelligenceController {
 
     private Map<String, Object> payload(Document document) throws IOException {
 
-        Path path = storage.resolveStoredPath(document.getFilePath());
-
-        if (!Files.isRegularFile(path)) {
+        if (!storage.exists(document.getFilePath())) {
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND, "A selected document file is missing.");
         }
@@ -129,7 +124,13 @@ public class DocumentIntelligenceController {
                 "filename", document.getFilename(),
                 "content_type", document.getFileType(),
                 "content_base64", Base64.getEncoder()
-                        .encodeToString(Files.readAllBytes(path)));
+                        .encodeToString(readStoredFile(document.getFilePath())));
+    }
+
+    private byte[] readStoredFile(String key) throws IOException {
+        try (InputStream input = storage.openStream(key)) {
+            return input.readAllBytes();
+        }
     }
 
     private Long currentUserId(Jwt jwt) {
