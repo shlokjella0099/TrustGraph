@@ -3355,3 +3355,257 @@ input:focus-visible {
     grid-column: 1;
   }
 }
+
+/* =========================================
+   DOCUMENT COMPARISON DROPDOWNS
+========================================= */
+
+.comparison-difference-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: 20px 0;
+  align-items: start;
+}
+
+.comparison-difference {
+  border: 1px solid #475569;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #111827;
+  min-width: 0;
+}
+
+.comparison-difference-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  transition: background 0.2s ease;
+}
+
+.comparison-difference-heading::-webkit-details-marker {
+  display: none;
+}
+
+.comparison-difference-heading::after {
+  content: "⌄";
+  font-size: 20px;
+  transition: transform 0.2s ease;
+}
+
+.comparison-difference[open] .comparison-difference-heading::after {
+  transform: rotate(180deg);
+}
+
+.comparison-difference-heading:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.comparison-difference-heading h3 {
+  margin: 0;
+  color: #f8fafc;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.comparison-difference-heading span {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 20px;
+  background: #293548;
+  color: #ffffff;
+}
+
+.comparison-difference.removed {
+  border-left: 3px solid #ef6464;
+}
+
+.comparison-difference.added {
+  border-left: 3px solid #35bd87;
+}
+
+.comparison-difference.removed .comparison-difference-heading span {
+  color: #ff9999;
+}
+
+.comparison-difference.added .comparison-difference-heading span {
+  color: #48d6a0;
+}
+
+.comparison-difference > p {
+  margin: 0;
+  padding: 12px 16px;
+  border-top: 1px solid #475569;
+  color: #e2e8f0;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+
+.structured-field-comparison {
+  color: #e5e7eb;
+}
+
+.structured-field-comparison h2,
+.structured-field-comparison h3 {
+  color: #f9fafb;
+  font-weight: 700;
+}
+
+.structured-field-comparison p {
+  color: #cbd5e1;
+  line-height: 1.7;
+}
+
+.structured-field-comparison table {
+  width: 100%;
+  border-collapse: collapse;
+  border: 1px solid #64748b;
+  margin-top: 16px;
+}
+
+.structured-field-comparison th {
+  background: #263449;
+  color: #ffffff;
+  font-weight: 700;
+  border: 1px solid #64748b;
+  padding: 13px 15px;
+  text-align: left;
+}
+
+.structured-field-comparison td {
+  color: #e2e8f0;
+  background: #172235;
+  border: 1px solid #64748b;
+  padding: 13px 15px;
+}
+
+.structured-field-comparison tr:nth-child(even) td {
+  background: #1e293b;
+}
+
+.structured-field-comparison td:last-child {
+  font-weight: 700;
+  color: #fca5a5;
+}
+
+.structured-field-comparison strong {
+  color: #ffffff;
+}
+
+.structured-field-comparison table tr:hover td {
+  background: #29384d;
+}
+
+
+
+@media (max-width: 700px) {
+  .comparison-difference-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .structured-field-comparison {
+    overflow-x: auto;
+  }
+
+  .structured-field-comparison table {
+    min-width: 600px;
+  }
+}
+
+/* =========================================
+   TRUSTGRAPH - SOFTER COMPARISON THEME
+========================================= */
+
+/* Difference dropdowns */
+.comparison-difference {
+  background: #151d2b;
+  border-color: #354155;
+}
+
+.comparison-difference-heading h3 {
+  color: #dbe3ee;
+}
+
+.comparison-difference-heading span {
+  background: #263247;
+  color: #cbd5e1;
+}
+
+.comparison-difference.removed {
+  border-left-color: #b96b72;
+}
+
+.comparison-difference.added {
+  border-left-color: #579b80;
+}
+
+.comparison-difference.removed .comparison-difference-heading span {
+  color: #d99a9e;
+}
+
+.comparison-difference.added .comparison-difference-heading span {
+  color: #91c4aa;
+}
+
+.comparison-difference-heading:hover {
+  background: rgba(148, 163, 184, 0.06);
+}
+
+.comparison-difference > p {
+  color: #c3ccda;
+  border-top-color: #303c50;
+}
+
+/* Structured field comparison */
+.structured-field-comparison {
+  color: #cbd5e1;
+}
+
+.structured-field-comparison h2,
+.structured-field-comparison h3 {
+  color: #e2e8f0;
+}
+
+.structured-field-comparison p {
+  color: #aebaca;
+}
+
+.structured-field-comparison table {
+  border-color: #3b4659;
+}
+
+.structured-field-comparison th {
+  background: #202c3e;
+  color: #dce4ef;
+  border-color: #3b4659;
+}
+
+.structured-field-comparison td {
+  background: #151f2e;
+  color: #cbd5e1;
+  border-color: #354155;
+}
+
+.structured-field-comparison tr:nth-child(even) td {
+  background: #192536;
+}
+
+.structured-field-comparison td:last-child {
+  color: #d49a9e;
+}
+
+.structured-field-comparison strong {
+  color: #e2e8f0;
+}
+
+.structured-field-comparison table tr:hover td {
+  background: #243247;
+}

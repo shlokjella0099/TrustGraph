@@ -43,7 +43,8 @@ function App() {
   const [investigationHistoryLoading, setInvestigationHistoryLoading] =
     useState(false);
   const [selectedInvestigation, setSelectedInvestigation] = useState(null);
-  const [investigationIntelligence, setInvestigationIntelligence] = useState(null);
+  const [investigationIntelligence, setInvestigationIntelligence] =
+    useState(null);
   const [intelligenceLoading, setIntelligenceLoading] = useState(false);
   const [provenance, setProvenance] = useState([]);
   const [provenanceLoading, setProvenanceLoading] = useState(false);
@@ -742,7 +743,8 @@ function App() {
               <p className="tag">ADVANCED ANALYTICS</p>
               <h2>Cross-Document Intelligence</h2>
               <p className="muted-copy">
-                Patterns and risk indicators aggregated from your saved investigations.
+                Patterns and risk indicators aggregated from your saved
+                investigations.
               </p>
             </div>
             <button
@@ -767,7 +769,9 @@ function App() {
               <div className="cross-intelligence-metrics">
                 <article>
                   <span>Total investigations</span>
-                  <strong>{investigationIntelligence.totalInvestigations}</strong>
+                  <strong>
+                    {investigationIntelligence.totalInvestigations}
+                  </strong>
                 </article>
                 <article>
                   <span>Unique analyzed documents</span>
@@ -780,58 +784,66 @@ function App() {
                 </article>
                 <article>
                   <span>Recurring evidence patterns</span>
-                  <strong>{investigationIntelligence.recurringFindings.length}</strong>
+                  <strong>
+                    {investigationIntelligence.recurringFindings.length}
+                  </strong>
                 </article>
               </div>
 
               <div className="cross-intelligence-grid">
                 <article className="cross-intelligence-card">
                   <h3>Risk distribution</h3>
-                  {Object.entries(investigationIntelligence.riskDistribution).map(
-                    ([level, count]) => {
-                      const total = Math.max(
-                        1,
-                        investigationIntelligence.analyzedDocuments
-                      );
-                      const percentage = Math.round((count / total) * 100);
-                      return (
-                        <div className="intelligence-bar-row" key={level}>
-                          <div>
-                            <span>{level}</span>
-                            <strong>{count}</strong>
-                          </div>
-                          <div className="intelligence-bar-track">
-                            <span style={{ width: `${percentage}%` }} />
-                          </div>
+                  {Object.entries(
+                    investigationIntelligence.riskDistribution,
+                  ).map(([level, count]) => {
+                    const total = Math.max(
+                      1,
+                      investigationIntelligence.analyzedDocuments,
+                    );
+                    const percentage = Math.round((count / total) * 100);
+                    return (
+                      <div className="intelligence-bar-row" key={level}>
+                        <div>
+                          <span>{level}</span>
+                          <strong>{count}</strong>
                         </div>
-                      );
-                    }
-                  )}
+                        <div className="intelligence-bar-track">
+                          <span style={{ width: `${percentage}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
                 </article>
 
                 <article className="cross-intelligence-card">
                   <h3>Highest-risk documents</h3>
-                  {investigationIntelligence.highestRiskDocuments.length === 0 ? (
-                    <p className="muted-copy">No scored documents available yet.</p>
+                  {investigationIntelligence.highestRiskDocuments.length ===
+                  0 ? (
+                    <p className="muted-copy">
+                      No scored documents available yet.
+                    </p>
                   ) : (
                     <>
                       {investigationIntelligence.highestRiskDocuments.every(
-                        (item) => Number(item.riskScore) === 0
+                        (item) => Number(item.riskScore) === 0,
                       ) && (
                         <p className="muted-copy">
-                          All documents currently shown have a 0/100 risk indicator.
-                          A zero score is not proof of authenticity.
+                          All documents currently shown have a 0/100 risk
+                          indicator. A zero score is not proof of authenticity.
                         </p>
                       )}
                       <div className="intelligence-record-list">
-                        {investigationIntelligence.highestRiskDocuments.map((item) => (
-                        <div key={item.documentId}>
-                          <strong>{item.filename}</strong>
-                          <span>
-                            {item.riskLevel || "UNASSESSED"} · {item.riskScore}/100
-                          </span>
-                        </div>
-                        ))}
+                        {investigationIntelligence.highestRiskDocuments.map(
+                          (item) => (
+                            <div key={item.documentId}>
+                              <strong>{item.filename}</strong>
+                              <span>
+                                {item.riskLevel || "UNASSESSED"} ·{" "}
+                                {item.riskScore}/100
+                              </span>
+                            </div>
+                          ),
+                        )}
                       </div>
                     </>
                   )}
@@ -841,19 +853,22 @@ function App() {
                   <h3>Recurring evidence patterns</h3>
                   {investigationIntelligence.recurringFindings.length === 0 ? (
                     <p className="muted-copy">
-                      No findings currently recur across multiple analyzed documents.
+                      No findings currently recur across multiple analyzed
+                      documents.
                     </p>
                   ) : (
                     <div className="intelligence-record-list">
-                      {investigationIntelligence.recurringFindings.map((item) => (
-                        <div key={item.code}>
-                          <strong>{item.code}</strong>
-                          <span>
-                            Appears in {item.documentCount} distinct documents
-                          </span>
-                          <p>{item.message}</p>
-                        </div>
-                      ))}
+                      {investigationIntelligence.recurringFindings.map(
+                        (item) => (
+                          <div key={item.code}>
+                            <strong>{item.code}</strong>
+                            <span>
+                              Appears in {item.documentCount} distinct documents
+                            </span>
+                            <p>{item.message}</p>
+                          </div>
+                        ),
+                      )}
                     </div>
                   )}
                 </article>
@@ -861,17 +876,24 @@ function App() {
                 <article className="cross-intelligence-card">
                   <h3>Investigation activity</h3>
                   {investigationIntelligence.activityTrend.length === 0 ? (
-                    <p className="muted-copy">No investigation activity recorded yet.</p>
+                    <p className="muted-copy">
+                      No investigation activity recorded yet.
+                    </p>
                   ) : (
                     <div className="intelligence-record-list">
-                      {investigationIntelligence.activityTrend.slice(-10).map((item) => (
-                        <div key={item.date}>
-                          <strong>{item.date}</strong>
-                          <span>
-                            {item.count} {item.count === 1 ? "investigation" : "investigations"}
-                          </span>
-                        </div>
-                      ))}
+                      {investigationIntelligence.activityTrend
+                        .slice(-10)
+                        .map((item) => (
+                          <div key={item.date}>
+                            <strong>{item.date}</strong>
+                            <span>
+                              {item.count}{" "}
+                              {item.count === 1
+                                ? "investigation"
+                                : "investigations"}
+                            </span>
+                          </div>
+                        ))}
                     </div>
                   )}
                 </article>
@@ -880,9 +902,11 @@ function App() {
               <article className="cross-intelligence-card intelligence-recommendations">
                 <h3>Recommended investigation actions</h3>
                 <ul>
-                  {investigationIntelligence.recommendations.map((item, index) => (
-                    <li key={index}>{item}</li>
-                  ))}
+                  {investigationIntelligence.recommendations.map(
+                    (item, index) => (
+                      <li key={index}>{item}</li>
+                    ),
+                  )}
                 </ul>
               </article>
 
@@ -1129,7 +1153,7 @@ function App() {
 
             {comparison.structuredComparison?.documentType ===
               "travel_document" && (
-              <div className="structured-comparison">
+              <section className="structured-field-comparison structured-comparison">
                 <p className="tag">STRUCTURED FIELD COMPARISON</p>
                 <h3>Travel document details</h3>
                 <p className="muted-copy">
@@ -1172,7 +1196,7 @@ function App() {
                   proof of tampering. NOT FOUND means a field could not be
                   reliably extracted.
                 </p>
-              </div>
+              </section>
             )}
 
             <div className="comparison-overview">
@@ -1243,11 +1267,11 @@ function App() {
             </p>
 
             <div className="comparison-difference-grid">
-              <section className="comparison-difference removed">
-                <div className="comparison-difference-heading">
+              <details className="comparison-difference removed">
+                <summary className="comparison-difference-heading">
                   <h3>Removed from first document</h3>
                   <span>{comparisonChanges.removed.length}</span>
-                </div>
+                </summary>
 
                 {comparisonChanges.removed.length > 0 ? (
                   comparisonChanges.removed.map((line, index) => (
@@ -1256,13 +1280,13 @@ function App() {
                 ) : (
                   <p>No removed text detected.</p>
                 )}
-              </section>
+              </details>
 
-              <section className="comparison-difference added">
-                <div className="comparison-difference-heading">
+              <details className="comparison-difference added">
+                <summary className="comparison-difference-heading">
                   <h3>Added in second document</h3>
                   <span>{comparisonChanges.added.length}</span>
-                </div>
+                </summary>
 
                 {comparisonChanges.added.length > 0 ? (
                   comparisonChanges.added.map((line, index) => (
@@ -1271,7 +1295,7 @@ function App() {
                 ) : (
                   <p>No added text detected.</p>
                 )}
-              </section>
+              </details>
             </div>
 
             <details className="comparison-details">
@@ -2199,15 +2223,21 @@ function App() {
                         Snapshot available: {event.fileAvailable ? "Yes" : "No"}
                       </small>
                     )}
-                    {event.eventType === "VERSION_UPLOADED"
-                      && event.fileAvailable
-                      && event.versionNumber != null && (
+                    {event.eventType === "VERSION_UPLOADED" &&
+                      event.fileAvailable &&
+                      event.versionNumber != null && (
                         <button
                           type="button"
-                          onClick={() => handleVersionDownload(selectedDocument.id, event)}
-                          disabled={downloadingVersionId === `${selectedDocument.id}-${event.versionNumber}`}
+                          onClick={() =>
+                            handleVersionDownload(selectedDocument.id, event)
+                          }
+                          disabled={
+                            downloadingVersionId ===
+                            `${selectedDocument.id}-${event.versionNumber}`
+                          }
                         >
-                          {downloadingVersionId === `${selectedDocument.id}-${event.versionNumber}`
+                          {downloadingVersionId ===
+                          `${selectedDocument.id}-${event.versionNumber}`
                             ? "Verifying and downloading…"
                             : `Download Version ${event.versionNumber}`}
                         </button>
