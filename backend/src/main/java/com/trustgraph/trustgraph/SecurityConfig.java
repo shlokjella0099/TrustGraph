@@ -4,6 +4,7 @@ import java.util.Base64;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import java.util.List;
+import java.util.Arrays;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -30,6 +31,9 @@ import com.nimbusds.jose.jwk.source.ImmutableSecret;
 
 @EnableWebSecurity
 public class SecurityConfig {
+
+    @Value("${trustgraph.cors.allowed-origins:http://localhost:5173,http://localhost:5174,http://localhost:4173}")
+    private String allowedOrigins;
 
     @Value("${trustgraph.jwt.secret}")
     private String jwtSecret;
@@ -73,11 +77,10 @@ public class SecurityConfig {
         CorsConfiguration configuration = new CorsConfiguration();
 
         configuration.setAllowedOrigins(
-                List.of(
-                        "http://localhost:5173",
-                        "http://localhost:5174",
-                        "http://localhost:4173"
-                )
+                Arrays.stream(allowedOrigins.split(","))
+                        .map(String::trim)
+                        .filter(origin -> !origin.isEmpty())
+                        .toList()
         );
 
         configuration.setAllowedMethods(

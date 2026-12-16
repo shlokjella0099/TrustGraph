@@ -1,0 +1,48 @@
+services:
+  - type: web
+    name: trustgraph-ai
+    runtime: docker
+    plan: free
+    dockerfilePath: ./ai-service/Dockerfile
+    dockerContext: ./ai-service
+    healthCheckPath: /health
+    envVars:
+      - key: TRUSTGRAPH_AI_SERVICE_SECRET
+        sync: false
+
+  - type: web
+    name: trustgraph-backend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /
+    envVars:
+      - key: DB_URL
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: TRUSTGRAPH_JWT_SECRET
+        sync: false
+      - key: TRUSTGRAPH_AI_SERVICE_SECRET
+        sync: false
+      - key: TRUSTGRAPH_AI_URL
+        sync: false
+      - key: TRUSTGRAPH_STORAGE_PROVIDER
+        value: s3
+      - key: TRUSTGRAPH_S3_ENDPOINT
+        sync: false
+      - key: TRUSTGRAPH_S3_REGION
+        value: ap-south-1
+      - key: TRUSTGRAPH_S3_BUCKET
+        value: trustgraph-documents
+      - key: TRUSTGRAPH_S3_ACCESS_KEY
+        sync: false
+      - key: TRUSTGRAPH_S3_SECRET_KEY
+        sync: false
+      - key: TRUSTGRAPH_CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: SPRING_JPA_HIBERNATE_DDL_AUTO
+        value: validate

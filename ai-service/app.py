@@ -504,8 +504,6 @@ def health():
     return {
         "status": "UP",
         "service": "trustgraph-intelligence",
-        "ocrEngine": pytesseract.get_tesseract_version().__str__(),
-        "languages": pytesseract.get_languages(config=""),
     }
 
 
