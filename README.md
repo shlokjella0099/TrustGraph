@@ -278,6 +278,55 @@ However:
 
 ---
 
+## Automated Testing
+
+TrustGraph includes automated tests for its Python AI service and Java backend.
+
+### Test Results
+
+| Component | Tests Passed | Status |
+|---|---:|---|
+| Python AI Service | 20/20 | Passed |
+| Java Backend | 7/7 | Passed |
+| **Total** | **27/27** | **Passed** |
+
+### Running Python Tests
+
+```bash
+cd ai-service
+source .venv/bin/activate
+python3 -m pytest -q
+```
+
+### Running Java Tests
+
+```bash
+cd backend
+./mvnw test
+```
+
+### Testing Coverage
+
+**Python AI Service**
+- Text normalization and travel-field extraction.
+- Structured document-field comparison.
+- Base64 validation and file-size limits.
+- Evidence grouping, deduplication, and prioritization.
+- Risk scoring and confidence assessment.
+
+**Java Backend**
+- File upload and validation.
+- SHA-256 fingerprint calculation.
+- Empty and unsupported file rejection.
+- Document version snapshot creation and fingerprint verification.
+- Spring application-context loading.
+
+These tests cover selected unit-level functionality and application-context loading. They do not represent complete end-to-end testing of every production workflow.
+
+The results above reflect the test run completed on December 16, 2026.
+
+---
+
 ## Project Documentation
 
 Additional implementation and deployment documentation is available in the repository:
